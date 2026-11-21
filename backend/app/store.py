@@ -18,4 +18,5 @@ def new_room(host_id):
         "start_time": now,
         "queue": [],
         "now_playing": None,
+        "is_playing": False,
     }

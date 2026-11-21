@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-export function useChatSocket({ socket, roomCode, username, listenerCount, onListenerChange }) {
+export function useChatSocket({ socket, roomCode, username, onListenerChange }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
 
@@ -14,29 +14,29 @@ export function useChatSocket({ socket, roomCode, username, listenerCount, onLis
         ...prev,
         {
           user: "System",
-          text: `${data.user_id || "Someone"} joined the room`,
+          text: `${data.username || data.user_id || "Someone"} joined the room`,
           system: true,
         },
       ]);
     });
 
-    if (onListenerChange && listenerCount !== undefined) {
-      onListenerChange(listenerCount + 1);
-    }
+    socket.on("listener_count", ({ count }) => {
+      if (onListenerChange) {
+        onListenerChange(count);
+      }
+    });
 
     return () => {
       socket.off("chat_message");
       socket.off("joined");
-      if (onListenerChange) {
-        onListenerChange(Math.max(0, (listenerCount || 1) - 1));
-      }
+      socket.off("listener_count");
     };
-  }, [socket, roomCode, username, listenerCount, onListenerChange]);
+  }, [socket, roomCode, username, onListenerChange]);
 
   const sendMessage = () => {
     if (!input.trim()) return;
     const message = {
-      user: username || "Anonymous",
+      user: username || "User",
       text: input,
       timestamp: new Date().toLocaleTimeString([], {
         hour: "2-digit",

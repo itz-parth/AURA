@@ -14,7 +14,7 @@ export default function SyncStage() {
   const navigate = useNavigate();
   const { token, user } = useAuth();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const [listenerCount, setListenerCount] = useState(0);
+  const [listenerCount, setListenerCount] = useState(1);
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
   const playerRef = useRef(null);
 
@@ -41,6 +41,9 @@ export default function SyncStage() {
     if (state && state.now_playing) {
       const p = playerRef.current;
       p.loadVideoById(state.now_playing.videoId, state.elapsed_seconds);
+      if (state.is_playing) {
+        p.playVideo();
+      }
     }
   };
 
@@ -118,6 +121,7 @@ export default function SyncStage() {
             state={state}
             user={user}
             socket={socket}
+            userId={user?.id}
             listenerCount={listenerCount}
             onListenerChange={setListenerCount}
             playerRef={playerRef}

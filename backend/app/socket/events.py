@@ -1,11 +1,27 @@
 import time
 import socketio
 from app.store import ROOMS
+from app.database.connection import async_session
+from app.models.user import User
+from sqlalchemy import select
 
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
 
-# Flat sid -> room_code tracking
-SID_ROOMS = {}
+SID_ROOMS: dict[str, str] = {}
+ROOM_SIDS: dict[str, set[str]] = {}
+
+
+async def _emit_listener_count(code: str) -> None:
+    count = len(ROOM_SIDS.get(code, ()))
+    await sio.emit("listener_count", {"count": count}, room=code)
+
+
+def _get_host_room(sid: str, data: dict) -> dict | None:
+    code = SID_ROOMS.get(sid)
+    room = ROOMS.get(code) if code else None
+    if not room or data.get("user_id") != room.get("host_id"):
+        return None
+    return room
 
 
 @sio.event
@@ -16,52 +32,120 @@ async def connect(sid, environ, auth):
 @sio.event
 async def disconnect(sid):
     code = SID_ROOMS.pop(sid, None)
+    if code and code in ROOM_SIDS:
+        ROOM_SIDS[code].discard(sid)
+        if not ROOM_SIDS[code]:
+            ROOM_SIDS.pop(code, None)
+        await _emit_listener_count(code)
     print(f"Socket disconnected: {sid}")
 
 
 @sio.event
 async def join_room(sid, data):
     code = data.get("code")
-    user_id = data.get("user_id")
+    if not code:
+        return
+
+    prev_code = SID_ROOMS.get(sid)
+    if prev_code and prev_code != code:
+        await sio.leave_room(sid, prev_code)
+        ROOM_SIDS.get(prev_code, set()).discard(sid)
+        await _emit_listener_count(prev_code)
+
     await sio.enter_room(sid, code)
     SID_ROOMS[sid] = code
+    ROOM_SIDS.setdefault(code, set()).add(sid)
+
     if code in ROOMS:
         ROOMS[code]["last_accessed"] = time.time()
-    await sio.emit("joined", {"code": code, "user_id": user_id}, room=code)
+
+    # Look up username for the joined system message
+    username = "Someone"
+    try:
+        async with async_session() as session:
+            result = await session.execute(select(User).where(User.id == data.get("user_id")))
+            user = result.scalar_one_or_none()
+            if user:
+                username = user.username
+    except Exception:
+        pass
+
+    await sio.emit(
+        "joined",
+        {"code": code, "user_id": data.get("user_id"), "username": username},
+        room=code,
+    )
+    await _emit_listener_count(code)
+
+    # Send current playback state to the new joiner so they sync immediately
+    if code in ROOMS and ROOMS[code].get("now_playing") is not None:
+        room = ROOMS[code]
+        elapsed = max(0, time.time() - room["start_time"])
+        await sio.emit(
+            "playback_synced",
+            {
+                "code": code,
+                "user_id": data.get("user_id"),
+                "now_playing": room.get("now_playing"),
+                "is_playing": room.get("is_playing", False),
+                "elapsed_seconds": elapsed,
+            },
+            room=sid,
+        )
 
 
 @sio.event
 async def chat_message(sid, data):
     code = SID_ROOMS.get(sid)
-    if not code:
-        return
-    await sio.emit("chat_message", data, room=code)
+    if code:
+        await sio.emit("chat_message", data, room=code, skip_sid=sid)
 
 
 @sio.event
 async def sync_playback(sid, data):
-    code = SID_ROOMS.get(sid)
-    if not code or code not in ROOMS:
-        return
-    room = ROOMS[code]
-    # Only host can control playback
-    if data.get("user_id") != room.get("host_id"):
+    room = _get_host_room(sid, data)
+    if not room:
         return
     room["playback"] = data
-    room["start_time"] = time.time()
-    await sio.emit("playback_synced", data, room=code)
+    room["is_playing"] = data.get("is_playing", False)
+    # Only reset start_time when the track actually changes; play/pause toggles
+    # should keep the existing start_time so elapsed time stays continuous.
+    if data.get("now_playing") and data.get("now_playing").get("videoId") != room.get("now_playing", {}).get("videoId"):
+        room["start_time"] = time.time()
+    elapsed = max(0, time.time() - room["start_time"])
+    await sio.emit(
+        "playback_synced",
+        {
+            "code": data.get("code", ""),
+            "user_id": data.get("user_id"),
+            "now_playing": data.get("now_playing"),
+            "is_playing": room["is_playing"],
+            "elapsed_seconds": elapsed,
+        },
+        room=SID_ROOMS[sid],
+    )
 
 
 @sio.event
 async def sync_queue(sid, data):
-    code = SID_ROOMS.get(sid)
-    if not code or code not in ROOMS:
-        return
-    room = ROOMS[code]
-    # Only host can update queue
-    if data.get("user_id") != room.get("host_id"):
+    room = _get_host_room(sid, data)
+    if not room:
         return
     room["queue"] = data.get("queue", room.get("queue", []))
-    room["now_playing"] = data.get("now_playing", room.get("now_playing"))
-    room["start_time"] = time.time()
-    await sio.emit("queue_synced", {"queue": room["queue"], "now_playing": room["now_playing"]}, room=code)
+    new_now_playing = data.get("now_playing", room.get("now_playing"))
+    room["now_playing"] = new_now_playing
+    # Only reset start_time when a new track starts playing
+    if new_now_playing is not None and new_now_playing.get("videoId") != room.get("now_playing", {}).get("videoId"):
+        room["start_time"] = time.time()
+    if room["now_playing"] is not None:
+        explicit = data.get("is_playing")
+        room["is_playing"] = False if explicit is False else True
+    await sio.emit(
+        "queue_synced",
+        {
+            "queue": room["queue"],
+            "now_playing": room["now_playing"],
+            "is_playing": room["is_playing"],
+        },
+        room=SID_ROOMS[sid],
+    )

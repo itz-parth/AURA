@@ -6,6 +6,34 @@ from app.store import ROOMS, generate_code, new_room
 router = APIRouter()
 
 
+def _duration_to_seconds(value) -> int:
+    """Normalize a track duration to seconds (int). Accepts ints, floats, or
+    'MM:SS' / 'HH:MM:SS' strings. Returns 0 for anything invalid."""
+    if value is None:
+        return 0
+    if isinstance(value, (int, float)):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return 0
+        parts = value.split(":")
+        try:
+            nums = [int(p) for p in parts]
+        except ValueError:
+            return 0
+        if len(nums) == 1:
+            return nums[0]
+        if len(nums) == 2:
+            return nums[0] * 60 + nums[1]
+        if len(nums) == 3:
+            return nums[0] * 3600 + nums[1] * 60 + nums[2]
+    return 0
+
+
 @router.post("/")
 async def create_room(current_user=Depends(get_current_user)):
     code = generate_code()
@@ -33,7 +61,7 @@ async def get_room_state(code: str):
     # Lazy evaluation: advance now_playing through the queue as time passes
     while room["now_playing"] is not None and room["queue"]:
         elapsed = time.time() - room["start_time"]
-        duration = room["now_playing"].get("duration", 0)
+        duration = _duration_to_seconds(room["now_playing"].get("duration", 0))
         if elapsed >= duration:
             room["now_playing"] = room["queue"].pop(0) if room["queue"] else None
             if room["now_playing"] is not None:
@@ -51,6 +79,7 @@ async def get_room_state(code: str):
         "now_playing": room["now_playing"],
         "elapsed_seconds": elapsed,
         "queue": room["queue"],
+        "is_playing": room.get("is_playing", False),
     }
 
 
@@ -66,5 +95,6 @@ async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_
     if room["now_playing"] is None:
         room["now_playing"] = room["queue"].pop(0)
         room["start_time"] = time.time()
+        room["is_playing"] = True
 
-    return {"now_playing": room["now_playing"], "queue": room["queue"]}
+    return {"now_playing": room["now_playing"], "queue": room["queue"], "is_playing": room.get("is_playing", False)}

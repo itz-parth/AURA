@@ -25,8 +25,10 @@ export default function MobileTabBar({
     nowPlaying: state?.now_playing || null,
     onReady,
     playerRef,
-    isPlaying: state?.now_playing ? true : false,
+    isPlaying: state?.is_playing,
     elapsedSeconds: state?.elapsed_seconds || 0,
+    socket,
+    userId: user?.id,
   };
 
   const queueProps = {
@@ -60,17 +62,17 @@ export default function MobileTabBar({
 
       <div className="flex-1 overflow-hidden relative">
         {mobileTab === "player" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
             <StagePlayer {...playerProps} />
           </div>
         )}
         {mobileTab === "queue" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
             <QueuePanel {...queueProps} />
           </div>
         )}
         {mobileTab === "chat" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
             <ChatPanel {...chatProps} />
           </div>
         )}

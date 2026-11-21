@@ -26,7 +26,7 @@ export default function Login() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Login failed");
-      login(data.access_token, { id: data.id, email: data.email });
+      login(data.access_token, { id: data.id, username: data.username, email: data.email });
       navigate("/nexus");
     } catch (err) {
       setError(err.message || "We couldn't tune you in. Please try again.");

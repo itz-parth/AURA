@@ -80,7 +80,7 @@ export default function JoinFrequencyModal({ isOpen, onClose }) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.92, y: 16 }}
         transition={{ type: "spring", stiffness: 300, damping: 26 }}
-        className="w-full max-w-[780px] max-h-[85vh] overflow-y-auto relative flex flex-col gap-0"
+        className="w-full max-w-[780px] max-h-[85vh] overflow-y-auto scrollbar-hide relative flex flex-col gap-0"
       >
         <button
           onClick={onClose}

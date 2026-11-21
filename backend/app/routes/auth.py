@@ -70,5 +70,6 @@ async def login(req: LoginRequest):
             "access_token": access_token,
             "token_type": "bearer",
             "id": str(user.id),
+            "username": user.username,
             "email": user.email,
         }

@@ -34,6 +34,7 @@ export function useStageSocket({ socket, code, userId, setState }) {
         ...prev,
         queue: data.queue || prev?.queue,
         now_playing: data.now_playing || prev?.now_playing,
+        is_playing: data.is_playing ?? prev?.is_playing ?? false,
       }));
     });
 

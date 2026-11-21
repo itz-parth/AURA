@@ -16,6 +16,9 @@ export function AuthProvider({ children }) {
     setUser(u);
     localStorage.setItem("token", t);
     localStorage.setItem("user", JSON.stringify(u));
+    if (u?.username) {
+      localStorage.setItem("aura_username", u.username);
+    }
   };
 
   const logout = () => {

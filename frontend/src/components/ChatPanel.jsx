@@ -32,7 +32,6 @@ export default function ChatPanel({
     socket,
     roomCode,
     username,
-    listenerCount,
     onListenerChange,
   });
 
@@ -45,7 +44,7 @@ export default function ChatPanel({
   }, [messages]);
 
   return (
-    <div className="flex flex-col h-full space-y-4">
+    <div className="flex flex-col h-full space-y-4 min-h-0">
       <div className="flex flex-col">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -74,11 +73,11 @@ export default function ChatPanel({
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col min-h-0">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-base font-bold text-white">Room chat</h2>
         </div>
-        <div className="flex-1 overflow-y-auto p-3 space-y-3 pr-1">
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 pr-1 min-h-0 scrollbar-hide pb-4">
           {messages.length === 0 && (
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <Mic2 className="w-6 h-6 text-white/20 mb-2" />

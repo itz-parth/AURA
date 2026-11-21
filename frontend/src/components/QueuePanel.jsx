@@ -109,7 +109,7 @@ export default function QueuePanel({
             </button>
           </div>
           {loading && <p className="text-[10px] text-white/50">Searching…</p>}
-          <div className="max-h-48 overflow-y-auto space-y-1">
+          <div className="max-h-48 overflow-y-auto space-y-1 scrollbar-hide">
             {results.map((t) => (
               <TrackRow key={t.videoId} track={t} onSelect={addToQueue} />
             ))}
@@ -141,7 +141,7 @@ export default function QueuePanel({
       )}
 
       {!showSearch && queue.length > 0 && (
-        <div className="flex-1 overflow-y-auto pr-1 space-y-2">
+        <div className="flex-1 overflow-y-auto pr-1 space-y-2 scrollbar-hide">
           <motion.div layout className="flex flex-col gap-2">
             {queue.map((t, i) => (
               <motion.div

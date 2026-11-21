@@ -16,6 +16,8 @@ export default function StagePlayer({
   playerRef,
   isPlaying,
   elapsedSeconds,
+  socket,
+  userId,
 }) {
   const localPlayerRef = useRef(null);
 
@@ -41,6 +43,8 @@ export default function StagePlayer({
     isHost,
     onReady,
     playerRef,
+    socket,
+    userId,
   });
 
   return (
@@ -117,12 +121,13 @@ export default function StagePlayer({
       </div>
 
       {videoId && (
-        <div className="absolute inset-0 w-0 h-0 overflow-hidden opacity-0 pointer-events-none">
+        <div className="w-48 h-28 opacity-0 pointer-events-none">
           <YouTube
             videoId={videoId}
             opts={opts}
             onStateChange={onStateChange}
             onReady={handleYouTubeReady}
+            onError={(e) => console.error("YouTube Player Error:", e.data)}
             ref={localPlayerRef}
           />
         </div>
