@@ -62,17 +62,17 @@ export default function MobileTabBar({
 
       <div className="flex-1 overflow-hidden relative">
         {mobileTab === "player" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide glass-panel">
             <StagePlayer {...playerProps} />
           </div>
         )}
         {mobileTab === "queue" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide glass-panel">
             <QueuePanel {...queueProps} />
           </div>
         )}
         {mobileTab === "chat" && (
-          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide">
+          <div className="h-full overflow-y-auto p-4 space-y-4 scrollbar-hide glass-panel">
             <ChatPanel {...chatProps} />
           </div>
         )}

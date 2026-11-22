@@ -15,8 +15,8 @@ export default function StageBody({
   handleAddToQueue,
 }) {
   return (
-    <div className="hidden lg:grid grid-cols-[260px_minmax(0,1fr)_320px] gap-5 h-[calc(100vh-140px)]">
-      <div className="space-y-4 min-h-0 min-w-0">
+    <div className="hidden lg:grid grid-cols-[280px_minmax(0,1fr)_320px] gap-4 h-[calc(100vh-140px)] overflow-hidden">
+      <div className="flex flex-col h-full min-h-0 overflow-hidden glass-panel">
         <QueuePanel
           roomCode={code}
           isHost={isHost}
@@ -26,7 +26,7 @@ export default function StageBody({
         />
       </div>
 
-      <div className="space-y-4 min-h-0 min-w-0 flex flex-col">
+      <div className="flex flex-col h-full min-h-0 overflow-hidden glass-panel">
         <StagePlayer
           roomCode={code}
           isHost={isHost}
@@ -38,7 +38,7 @@ export default function StageBody({
         />
       </div>
 
-      <div className="space-y-4 min-h-0 min-w-0">
+      <div className="flex flex-col h-full min-h-0 overflow-hidden glass-panel">
         <ChatPanel
           roomCode={code}
           user={user}

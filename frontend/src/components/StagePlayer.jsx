@@ -4,7 +4,6 @@ import { Music2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
-import ProgressBar from "./stage/ProgressBar";
 import PlaybackControls from "./stage/PlaybackControls";
 import AudioVisualizer from "./stage/AudioVisualizer";
 
@@ -54,15 +53,22 @@ export default function StagePlayer({
       />
 
       <div className="relative flex-1 flex flex-col items-center justify-center p-6 lg:p-12">
+        <button
+          onClick={nextTrack}
+          disabled={!isHost}
+          className={`absolute top-4 right-4 px-4 py-2 rounded-full text-xs font-semibold tracking-wide uppercase transition-all disabled:opacity-30 disabled:cursor-not-allowed ${!isHost ? "bg-white/5 border border-white/10 text-white/40" : "bg-aura-pink/10 border border-aura-pink/30 text-white hover:bg-aura-pink/20 hover:border-aura-pink/50 hover:text-white hover:shadow-[0_0_20px_rgba(245,44,155,0.5)] active:scale-95"}`}
+        >
+          Next
+        </button>
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.9 }}
           className="relative group"
         >
-          <div
-            className="w-80 h-80 lg:w-96 lg:h-96 rounded-[2rem] overflow-hidden shadow-2xl border border-white/10 relative group"
-          >
+            <div
+              className="w-64 h-64 lg:w-80 lg:h-80 rounded-[2rem] overflow-hidden shadow-2xl border border-white/10 relative group"
+            >
             {nowPlaying?.thumbnail ? (
               <img
                 src={nowPlaying.thumbnail}
@@ -71,8 +77,8 @@ export default function StagePlayer({
               />
             ) : (
               <div className="w-full h-full bg-gradient-to-br from-aura-purple/20 via-aura-pink/10 to-aura-cyan/10 flex items-center justify-center">
-                <div className="w-24 h-24 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
-                  <Music2 className="w-12 h-12 text-white/30" />
+              <div className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
+                <Music2 className="w-10 h-10 text-white/30" />
                 </div>
               </div>
             )}
@@ -98,8 +104,6 @@ export default function StagePlayer({
           </div>
         </motion.div>
 
-        <ProgressBar progress={progress} trackDuration={trackDuration} />
-
         <PlaybackControls
           isHost={isHost}
           isPlaying={isPlaying}
@@ -109,7 +113,6 @@ export default function StagePlayer({
           progress={progress}
           onTogglePlayback={togglePlayback}
           onPreviousTrack={previousTrack}
-          onNextTrack={nextTrack}
           onMuteToggle={() => setIsMuted((v) => !v)}
           volume={volume}
           isMuted={isMuted}

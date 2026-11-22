@@ -100,7 +100,7 @@ export default function SyncStage() {
         </div>
       )}
 
-      <main className="pt-24 pb-6 px-6 lg:px-12 max-w-7xl mx-auto relative z-10">
+      <main className="pt-24 pb-6 px-6 lg:px-12 max-w-7xl mx-auto relative z-10 min-h-0 overflow-hidden">
         {isMobile ? (
           <MobileTabBar
             code={code}

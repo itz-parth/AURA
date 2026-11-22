@@ -1,4 +1,4 @@
-import { SkipBack, Play, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { SkipBack, Play, Volume2, VolumeX } from "lucide-react";
 
 export default function PlaybackControls({
   isHost,
@@ -9,8 +9,7 @@ export default function PlaybackControls({
   progress,
   onTogglePlayback,
   onPreviousTrack,
-  onNextTrack,
-  onMuteToggle,
+  _onNextTrack,  onMuteToggle,
   volume,
   isMuted,
   setVolume,
@@ -18,7 +17,7 @@ export default function PlaybackControls({
 }) {
   return (
     <div className="mt-8 lg:mt-12 flex flex-col items-center gap-6">
-      <div className="w-full max-w-[600px]">
+      <div className="w-full max-w-[1000px]">
         <div className="flex items-center gap-2 mb-2 text-xs text-white/50">
           <span className="text-white/40">
             {Math.floor(progress / 60)}:{Math.floor(progress % 60).toString().padStart(2, "0")}
@@ -56,14 +55,6 @@ export default function PlaybackControls({
           } ${!videoId ? "opacity-50 cursor-not-allowed" : ""}`}
         >
           <Play className={`w-7 h-7 ${isPlaying ? "ml-1" : ""}`} />
-        </button>
-
-        <button
-          onClick={onNextTrack}
-          disabled={!isHost}
-          className={`w-12 h-12 rounded-xl flex items-center justify-center text-white/70 hover:text-white transition-all disabled:opacity-30 disabled:cursor-not-allowed ${!isHost ? "bg-white/5" : "bg-white/10 hover:bg-white/20 border border-white/10"}`}
-        >
-          <SkipForward className="w-5 h-5" />
         </button>
       </div>
 

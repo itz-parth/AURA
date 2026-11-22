@@ -44,8 +44,8 @@ export default function ChatPanel({
   }, [messages]);
 
   return (
-    <div className="flex flex-col h-full space-y-4 min-h-0">
-      <div className="flex flex-col">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden p-5">
+      <div className="flex flex-col shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-xl bg-aura-cyan/20 flex items-center justify-center text-aura-cyan">
@@ -73,13 +73,13 @@ export default function ChatPanel({
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col min-h-0">
-        <div className="flex items-center justify-between mb-2">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex items-center justify-between shrink-0 px-3">
           <h2 className="text-base font-bold text-white">Room chat</h2>
         </div>
         <div className="flex-1 overflow-y-auto p-3 space-y-3 pr-1 min-h-0 scrollbar-hide pb-4">
           {messages.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
+            <div className="flex flex-col items-center justify-center h-full text-center">
               <Mic2 className="w-6 h-6 text-white/20 mb-2" />
               <p className="text-xs text-white/40">Start the conversation</p>
             </div>
@@ -96,7 +96,9 @@ export default function ChatPanel({
           <div ref={messagesEndRef} />
         </div>
 
-        <ChatInput input={input} setInput={setInput} sendMessage={sendMessage} connected={socket.connected} />
+        <div className="shrink-0 px-3 pb-2">
+          <ChatInput input={input} setInput={setInput} sendMessage={sendMessage} connected={socket.connected} />
+        </div>
       </div>
     </div>
   );

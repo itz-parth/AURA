@@ -37,11 +37,12 @@ export default function QueuePanel({
     onAddToQueue(track);
     setResults([]);
     setQuery("");
+    setShowSearch(false);
   }
 
   return (
-    <div className="flex flex-col h-full space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden p-5">
+      <div className="flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-xl bg-aura-pink/20 flex items-center justify-center text-aura-pink">
             <TrendingUp className="w-4 h-4" />
@@ -67,7 +68,7 @@ export default function QueuePanel({
 
       {nowPlaying && (
         <div
-          className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 animate-in fade-in slide-in-from-top-2 duration-300"
+          className="shrink-0 flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 animate-in fade-in slide-in-from-top-2 duration-300"
         >
           <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0">
             <img
@@ -91,7 +92,7 @@ export default function QueuePanel({
       )}
 
       {showSearch && (
-        <div className="flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div className="shrink-0 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-300">
           <div className="relative">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-white/50" />
             <input
@@ -122,8 +123,8 @@ export default function QueuePanel({
         </div>
       )}
       {!showSearch && queue.length === 0 && (
-        <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
-          <div className="w-12 h-12 rounded-full bg-aura-pink/10 flex items-center justify-center text-aura-pink mb-3">
+        <div className="flex-1 flex flex-col items-center justify-center text-center min-h-0">
+          <div className="w-12 h-12 rounded-full bg-aura-pink/10 flex items-center justify-center text-aura-pink mb-3 shrink-0">
             <Music className="w-6 h-6" />
           </div>
           {isHost ? (
@@ -141,7 +142,7 @@ export default function QueuePanel({
       )}
 
       {!showSearch && queue.length > 0 && (
-        <div className="flex-1 overflow-y-auto pr-1 space-y-2 scrollbar-hide">
+        <div className="flex-1 overflow-y-auto pr-1 space-y-2 scrollbar-hide min-h-0">
           <motion.div layout className="flex flex-col gap-2">
             {queue.map((t, i) => (
               <motion.div
@@ -154,14 +155,6 @@ export default function QueuePanel({
               </motion.div>
             ))}
           </motion.div>
-        </div>
-      )}
-
-      {!isHost && !showSearch && (
-        <div className="flex items-center justify-center py-4">
-          <p className="text-[10px] text-white/40">
-            Host controls the queue
-          </p>
         </div>
       )}
     </div>
