@@ -15,24 +15,16 @@ export default function StagePlayer({
   playerRef,
   isPlaying,
   elapsedSeconds,
-  socket,
-  userId,
 }) {
   const localPlayerRef = useRef(null);
 
   const {
     videoId,
     progress,
-    volume,
-    isMuted,
     opts,
     onStateChange,
     handleYouTubeReady,
-    togglePlayback,
-    previousTrack,
     nextTrack,
-    setVolume,
-    setIsMuted,
     trackDuration,
     progressPercent,
   } = useYouTubePlayer({
@@ -42,8 +34,6 @@ export default function StagePlayer({
     isHost,
     onReady,
     playerRef,
-    socket,
-    userId,
   });
 
   return (
@@ -105,19 +95,10 @@ export default function StagePlayer({
         </motion.div>
 
         <PlaybackControls
-          isHost={isHost}
-          isPlaying={isPlaying}
           videoId={videoId}
           trackDuration={trackDuration}
           progressPercent={progressPercent}
           progress={progress}
-          onTogglePlayback={togglePlayback}
-          onPreviousTrack={previousTrack}
-          onMuteToggle={() => setIsMuted((v) => !v)}
-          volume={volume}
-          isMuted={isMuted}
-          setVolume={setVolume}
-          setIsMuted={setIsMuted}
         />
 
         <AudioVisualizer isPlaying={isPlaying} videoId={videoId} />

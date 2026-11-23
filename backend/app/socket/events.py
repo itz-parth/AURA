@@ -102,31 +102,6 @@ async def chat_message(sid, data):
 
 
 @sio.event
-async def sync_playback(sid, data):
-    room = _get_host_room(sid, data)
-    if not room:
-        return
-    room["playback"] = data
-    room["is_playing"] = data.get("is_playing", False)
-    # Only reset start_time when the track actually changes; play/pause toggles
-    # should keep the existing start_time so elapsed time stays continuous.
-    if data.get("now_playing") and data.get("now_playing").get("videoId") != room.get("now_playing", {}).get("videoId"):
-        room["start_time"] = time.time()
-    elapsed = max(0, time.time() - room["start_time"])
-    await sio.emit(
-        "playback_synced",
-        {
-            "code": data.get("code", ""),
-            "user_id": data.get("user_id"),
-            "now_playing": data.get("now_playing"),
-            "is_playing": room["is_playing"],
-            "elapsed_seconds": elapsed,
-        },
-        room=SID_ROOMS[sid],
-    )
-
-
-@sio.event
 async def sync_queue(sid, data):
     room = _get_host_room(sid, data)
     if not room:

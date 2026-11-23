@@ -1,9 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 
-export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost, onReady, playerRef, socket, userId }) {
+export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost, onReady, playerRef }) {
   const [progress, setProgress] = useState(elapsedSeconds || 0);
-  const [volume, setVolume] = useState(100);
-  const [isMuted, setIsMuted] = useState(true);
   const localPlayerRef = useRef(null);
   const progressTimerRef = useRef(null);
   const isSyncingRef = useRef(false);
@@ -129,46 +127,8 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
   }, [elapsedSeconds]);
 
   useEffect(() => {
-    if (!localPlayerRef.current) return;
-    if (isMuted) {
-      localPlayerRef.current.mute();
-    } else {
-      localPlayerRef.current.unMute();
-      localPlayerRef.current.setVolume(volume);
-    }
-  }, [isMuted, volume, localPlayerRef]);
-
-  useEffect(() => {
     return () => stopProgressTimer();
   }, []);
-
-  const togglePlayback = () => {
-    if (!isHost || !localPlayerRef.current) return;
-    const p = localPlayerRef.current;
-    if (isPlaying) {
-      p.pauseVideo();
-      stopProgressTimer();
-    } else {
-      p.playVideo();
-      startProgressTimer();
-    }
-    // Sync play/pause state to all clients
-    if (socket && nowPlaying && userId) {
-      socket.emit("sync_playback", {
-        code: nowPlaying.code || "",
-        user_id: userId,
-        now_playing: nowPlaying,
-        is_playing: !isPlaying,
-      });
-    }
-  };
-
-  const previousTrack = () => {
-    if (!isHost) return;
-    if (localPlayerRef.current) {
-      localPlayerRef.current.seekTo(0, true);
-    }
-  };
 
   const nextTrack = () => {
     if (!isHost) return;
@@ -186,17 +146,10 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
   return {
     videoId,
     progress,
-    volume,
-    isMuted,
-    localPlayerRef,
     opts,
     onStateChange,
     handleYouTubeReady,
-    togglePlayback,
-    previousTrack,
     nextTrack,
-    setVolume,
-    setIsMuted,
     trackDuration,
     progressPercent,
   };
