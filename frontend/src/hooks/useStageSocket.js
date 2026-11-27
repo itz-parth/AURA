@@ -35,6 +35,7 @@ export function useStageSocket({ socket, code, userId, setState }) {
         queue: data.queue || prev?.queue,
         now_playing: data.now_playing || prev?.now_playing,
         is_playing: data.is_playing ?? prev?.is_playing ?? false,
+        elapsed_seconds: data.elapsed_seconds ?? prev?.elapsed_seconds ?? 0,
       }));
     });
 
@@ -49,7 +50,6 @@ export function useStageSocket({ socket, code, userId, setState }) {
       socket.off("playback_synced");
       socket.off("queue_synced");
       socket.off("chat_message");
-      socket.disconnect();
     };
   }, [socket, code, userId, setState]);
 

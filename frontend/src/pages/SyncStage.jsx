@@ -79,6 +79,24 @@ export default function SyncStage() {
       .catch((err) => console.error(err));
   };
 
+  const handleNext = () => {
+    if (!isHost) return;
+    request(`/rooms/${code}/next`, {
+      method: "POST",
+      token,
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        socket.emit("sync_queue", {
+          code,
+          user_id: user?.id,
+          queue: data.queue || [],
+          now_playing: data.now_playing || null,
+        });
+      })
+      .catch((err) => console.error(err));
+  };
+
   if (!loaded) return null;
 
   return (
@@ -113,6 +131,7 @@ export default function SyncStage() {
             onReady={handleYouTubeReady}
             playerRef={playerRef}
             onAddToQueue={handleAddToQueue}
+            onNext={handleNext}
           />
         ) : (
           <StageBody
@@ -127,6 +146,7 @@ export default function SyncStage() {
             playerRef={playerRef}
             onReady={handleYouTubeReady}
             handleAddToQueue={handleAddToQueue}
+            onNext={handleNext}
           />
         )}
       </main>

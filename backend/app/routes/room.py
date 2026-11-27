@@ -59,13 +59,15 @@ async def get_room_state(code: str):
     room["last_accessed"] = time.time()
 
     # Lazy evaluation: advance now_playing through the queue as time passes
-    while room["now_playing"] is not None and room["queue"]:
-        elapsed = time.time() - room["start_time"]
+    while room["now_playing"] is not None:
         duration = _duration_to_seconds(room["now_playing"].get("duration", 0))
-        if elapsed >= duration:
-            room["now_playing"] = room["queue"].pop(0) if room["queue"] else None
-            if room["now_playing"] is not None:
+        elapsed = time.time() - room["start_time"]
+        if duration > 0 and elapsed >= duration:
+            if room["queue"]:
+                room["now_playing"] = room["queue"].pop(0)
                 room["start_time"] = time.time()
+            else:
+                room["now_playing"] = None
         else:
             break
 
@@ -96,5 +98,29 @@ async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_
         room["now_playing"] = room["queue"].pop(0)
         room["start_time"] = time.time()
         room["is_playing"] = True
+
+    return {"now_playing": room["now_playing"], "queue": room["queue"], "is_playing": room.get("is_playing", False)}
+
+
+@router.post("/{code}/next")
+async def next_track(code: str, current_user=Depends(get_current_user)):
+    if code not in ROOMS:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    room = ROOMS[code]
+    room["last_accessed"] = time.time()
+
+    if room["now_playing"] is not None and len(room["queue"]) == 1:
+        # Skip current song and skip the last queued song too
+        room["queue"] = []
+        room["now_playing"] = None
+        room["is_playing"] = False
+    elif room["queue"]:
+        room["now_playing"] = room["queue"].pop(0)
+        room["start_time"] = time.time()
+        room["is_playing"] = True
+    else:
+        room["now_playing"] = None
+        room["is_playing"] = False
 
     return {"now_playing": room["now_playing"], "queue": room["queue"], "is_playing": room.get("is_playing", False)}

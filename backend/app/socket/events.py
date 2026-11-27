@@ -121,6 +121,7 @@ async def sync_queue(sid, data):
             "queue": room["queue"],
             "now_playing": room["now_playing"],
             "is_playing": room["is_playing"],
+            "elapsed_seconds": max(0, time.time() - room["start_time"]),
         },
         room=SID_ROOMS[sid],
     )

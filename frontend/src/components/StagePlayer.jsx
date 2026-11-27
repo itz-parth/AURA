@@ -15,6 +15,7 @@ export default function StagePlayer({
   playerRef,
   isPlaying,
   elapsedSeconds,
+  onNext,
 }) {
   const localPlayerRef = useRef(null);
 
@@ -24,7 +25,6 @@ export default function StagePlayer({
     opts,
     onStateChange,
     handleYouTubeReady,
-    nextTrack,
     trackDuration,
     progressPercent,
   } = useYouTubePlayer({
@@ -44,8 +44,8 @@ export default function StagePlayer({
 
       <div className="relative flex-1 flex flex-col items-center justify-center p-6 lg:p-12">
         <button
-          onClick={nextTrack}
-          disabled={!isHost}
+          onClick={onNext}
+          disabled={!isHost || !onNext}
           className={`absolute top-4 right-4 px-4 py-2 rounded-full text-xs font-semibold tracking-wide uppercase transition-all disabled:opacity-30 disabled:cursor-not-allowed ${!isHost ? "bg-white/5 border border-white/10 text-white/40" : "bg-aura-pink/10 border border-aura-pink/30 text-white hover:bg-aura-pink/20 hover:border-aura-pink/50 hover:text-white hover:shadow-[0_0_20px_rgba(245,44,155,0.5)] active:scale-95"}`}
         >
           Next

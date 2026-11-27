@@ -76,7 +76,8 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
       isSyncingRef.current = true;
       try {
-        p.loadVideoById(nowPlaying.videoId, elapsedSeconds || 0);
+        p.loadVideoById(nowPlaying.videoId, 0);
+        setProgress(0);
         if (isPlaying) {
           p.playVideo();
         }
@@ -89,24 +90,30 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     }
   }, [nowPlaying, elapsedSeconds, isPlaying, localPlayerRef.current]);
 
-  // Auto-play when isPlaying becomes true (for listeners receiving sync)
+  // Auto-play when isPlaying becomes true (for listeners receiving sync).
+  // Host skips this: host controls playback locally.
   useEffect(() => {
+    if (isHost) return;
     if (!isPlaying || !localPlayerRef.current || isSyncingRef.current) return;
     isSyncingRef.current = false;
     localPlayerRef.current.playVideo();
     startProgressTimer();
-  }, [isPlaying, localPlayerRef.current]);
+  }, [isPlaying, localPlayerRef.current, isHost]);
 
-  // Pause when isPlaying becomes false (for listeners receiving sync)
+  // Pause when isPlaying becomes false (for listeners receiving sync).
+  // Host skips this: host controls playback locally.
   useEffect(() => {
+    if (isHost) return;
     if (isPlaying || !localPlayerRef.current || isSyncingRef.current) return;
     isSyncingRef.current = false;
     localPlayerRef.current.pauseVideo();
     stopProgressTimer();
-  }, [isPlaying, localPlayerRef.current]);
+  }, [isPlaying, localPlayerRef.current, isHost]);
 
-  // Seek to synced elapsed time when it changes (polling / socket sync)
+  // Seek to synced elapsed time when it changes (polling / socket sync).
+  // Host skips this: the host's local player is the source of truth.
   useEffect(() => {
+    if (isHost) return;
     if (!localPlayerRef.current || !nowPlaying || isSyncingRef.current) return;
     const p = localPlayerRef.current;
     try {
@@ -118,13 +125,15 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     } catch (err) {
       console.error("YouTube seek failed:", err);
     }
-  }, [elapsedSeconds, nowPlaying, localPlayerRef.current]);
+  }, [elapsedSeconds, nowPlaying, localPlayerRef.current, isHost]);
 
-  // Sync local progress timer to server elapsed time when it changes
+  // Sync local progress timer to server elapsed time when it changes.
+  // Host skips this: the host's local timer drives progress.
   useEffect(() => {
+    if (isHost) return;
     if (elapsedSeconds == null || isSyncingRef.current) return;
     setProgress(elapsedSeconds);
-  }, [elapsedSeconds]);
+  }, [elapsedSeconds, isHost]);
 
   useEffect(() => {
     return () => stopProgressTimer();

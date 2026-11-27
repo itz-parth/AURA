@@ -7,7 +7,7 @@ export default function ChatInput({ input, setInput, sendMessage, connected }) {
         e.preventDefault();
         sendMessage();
       }}
-      className="mt-2 pt-2 border-t border-white/10 flex items-end gap-2 bg-[#080A16] rounded-t-none"
+      className="mt-2 pt-2 border-t border-white/10 flex items-end gap-2 bg-white/5 backdrop-blur-md rounded-t-none"
     >
       <div className="flex-1 flex items-end gap-2 min-w-0">
         <input

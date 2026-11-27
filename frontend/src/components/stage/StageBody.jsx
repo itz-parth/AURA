@@ -13,6 +13,7 @@ export default function StageBody({
   playerRef,
   onReady,
   handleAddToQueue,
+  onNext,
 }) {
   return (
     <div className="hidden lg:grid grid-cols-[280px_minmax(0,1fr)_320px] gap-4 h-[calc(100vh-140px)] overflow-hidden">
@@ -35,6 +36,7 @@ export default function StageBody({
           playerRef={playerRef}
           isPlaying={state?.now_playing ? true : false}
           elapsedSeconds={state?.elapsed_seconds || 0}
+          onNext={onNext}
         />
       </div>
 

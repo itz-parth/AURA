@@ -16,6 +16,7 @@ export default function MobileTabBar({
   onReady,
   playerRef,
   onAddToQueue,
+  onNext,
 }) {
   const [mobileTab, setMobileTab] = useState("player");
 
@@ -29,6 +30,7 @@ export default function MobileTabBar({
     elapsedSeconds: state?.elapsed_seconds || 0,
     socket,
     userId: user?.id,
+    onNext,
   };
 
   const queueProps = {
