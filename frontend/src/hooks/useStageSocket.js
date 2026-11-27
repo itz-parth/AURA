@@ -1,23 +1,33 @@
 import { useState, useEffect } from "react";
 
-export function useStageSocket({ socket, code, userId, setState }) {
+export function useStageSocket({ socket, code, userId, setState, setListenerCount }) {
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     let mounted = true;
 
-    socket.connect();
-
-    socket.on("connect", () => {
+    const handleConnect = () => {
       if (!mounted) return;
       setConnected(true);
       socket.emit("join_room", { code, user_id: userId });
-    });
+    };
 
+    socket.on("connect", handleConnect);
     socket.on("disconnect", () => {
       if (!mounted) return;
       setConnected(false);
     });
+
+    socket.on("listener_count", ({ count }) => {
+      if (!mounted) return;
+      if (setListenerCount) {
+        setListenerCount(count);
+      }
+    });
+
+    if (socket.connected) {
+      handleConnect();
+    }
 
     socket.on("playback_synced", (data) => {
       if (!mounted) return;
@@ -45,13 +55,14 @@ export function useStageSocket({ socket, code, userId, setState }) {
 
     return () => {
       mounted = false;
-      socket.off("connect");
+      socket.off("connect", handleConnect);
       socket.off("disconnect");
+      socket.off("listener_count");
       socket.off("playback_synced");
       socket.off("queue_synced");
       socket.off("chat_message");
     };
-  }, [socket, code, userId, setState]);
+  }, [socket, code, userId, setState, setListenerCount]);
 
   return { connected };
 }

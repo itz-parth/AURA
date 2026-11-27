@@ -34,6 +34,7 @@ export default function SyncStage() {
     code,
     userId: user?.id,
     setState,
+    setListenerCount,
   });
 
   const handleYouTubeReady = (player) => {

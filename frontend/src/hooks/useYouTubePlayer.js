@@ -41,6 +41,17 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     if (playerRef.current) {
       playerRef.current = event.target;
     }
+    if (nowPlaying && localPlayerRef.current) {
+      const p = localPlayerRef.current;
+      try {
+        if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
+          p.loadVideoById(nowPlaying.videoId, 0);
+          setProgress(0);
+        }
+      } catch (err) {
+        console.error("YouTube ready load failed:", err);
+      }
+    }
     startProgressTimer();
   };
 
@@ -71,22 +82,31 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
 
   // Load video when nowPlaying changes or on initial mount
   useEffect(() => {
-    if (!nowPlaying || !localPlayerRef.current) return;
+    if (!nowPlaying) {
+      setProgress(0);
+      stopProgressTimer();
+      return;
+    }
+    if (!localPlayerRef.current) return;
     const p = localPlayerRef.current;
-    if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
-      isSyncingRef.current = true;
-      try {
-        p.loadVideoById(nowPlaying.videoId, 0);
-        setProgress(0);
-        if (isPlaying) {
-          p.playVideo();
+    try {
+      if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
+        isSyncingRef.current = true;
+        try {
+          p.loadVideoById(nowPlaying.videoId, 0);
+          setProgress(0);
+          if (isPlaying) {
+            p.playVideo();
+          }
+          startProgressTimer();
+        } catch (err) {
+          console.error("YouTube loadVideoById failed:", err);
+        } finally {
+          isSyncingRef.current = false;
         }
-        startProgressTimer();
-      } catch (err) {
-        console.error("YouTube loadVideoById failed:", err);
-      } finally {
-        isSyncingRef.current = false;
       }
+    } catch (err) {
+      console.error("YouTube getVideoData failed:", err);
     }
   }, [nowPlaying, elapsedSeconds, isPlaying, localPlayerRef.current]);
 
