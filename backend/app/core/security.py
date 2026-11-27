@@ -1,14 +1,26 @@
+import os
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
+from dotenv import load_dotenv
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 
-from app.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+load_dotenv()
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql+asyncpg://postgres:postgres@localhost:5432/aura",
+)
+SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 10080  # 1 week (60 * 24 * 7)
 
 __all__ = [
+    "DATABASE_URL",
     "SECRET_KEY",
     "ALGORITHM",
+    "ACCESS_TOKEN_EXPIRE_MINUTES",
     "oauth2_scheme",
     "verify_password",
     "get_password_hash",

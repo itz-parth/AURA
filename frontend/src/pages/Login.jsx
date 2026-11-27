@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { request } from "../services/api";
-import AuthShell from "../components/AuthShell";
+import AuthPage from "../components/AuthPage";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -36,7 +36,7 @@ export default function Login() {
   }
 
   return (
-    <AuthShell>
+    <AuthPage>
       <div className="auth-panel-heading">
         <p className="auth-panel-kicker"><span /> Welcome back</p>
         <h2>Ready to tune in?</h2>
@@ -75,7 +75,7 @@ export default function Login() {
       </form>
 
       <p className="auth-switch">New to the lounge? <Link to="/signup">Create an account <ArrowRight size={14} /></Link></p>
-    </AuthShell>
+    </AuthPage>
   );
 }
 

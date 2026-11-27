@@ -159,16 +159,6 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     return () => stopProgressTimer();
   }, []);
 
-  const nextTrack = () => {
-    if (!isHost) return;
-    if (localPlayerRef.current) {
-      const current = localPlayerRef.current.getCurrentTime();
-      const duration = localPlayerRef.current.getDuration();
-      if (current >= duration - 1) return;
-      localPlayerRef.current.seekTo(duration, true);
-    }
-  };
-
   const trackDuration = _parseDuration(nowPlaying?.duration);
   const progressPercent = trackDuration > 0 ? (progress / trackDuration) * 100 : 0;
 
@@ -178,7 +168,6 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     opts,
     onStateChange,
     handleYouTubeReady,
-    nextTrack,
     trackDuration,
     progressPercent,
   };

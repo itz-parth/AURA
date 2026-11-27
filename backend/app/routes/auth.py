@@ -1,19 +1,31 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from jose import JWTError, jwt
+from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.core.config import SECRET_KEY, ALGORITHM
 from app.core.security import (
     oauth2_scheme,
     verify_password,
     get_password_hash,
     create_access_token,
+    SECRET_KEY,
+    ALGORITHM,
 )
 from app.database.connection import async_session
 from app.models.user import User
-from app.schemas.auth import RegisterRequest, LoginRequest
 
 router = APIRouter()
+
+
+class RegisterRequest(BaseModel):
+    username: str
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme)):

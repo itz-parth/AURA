@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
 import { request } from "../services/api";
-import AuthShell from "../components/AuthShell";
+import AuthPage from "../components/AuthPage";
 
 export default function Signup() {
   const [username, setUsername] = useState("");
@@ -34,7 +34,7 @@ export default function Signup() {
   }
 
   return (
-    <AuthShell>
+    <AuthPage>
       <div className="auth-panel-heading">
         <p className="auth-panel-kicker"><span /> Join the frequency</p>
         <h2>Find your frequency.</h2>
@@ -81,7 +81,7 @@ export default function Signup() {
       </form>
 
       <p className="auth-switch">Already have an account? <Link to="/login">Head back in <ArrowRight size={14} /></Link></p>
-    </AuthShell>
+    </AuthPage>
   );
 }
 
