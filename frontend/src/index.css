@@ -76,30 +76,18 @@
   50% { background-position: 100% 100%; }
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-12px) rotate(2deg); }
-}
-
-.floating {
-  animation: float 6s ease-in-out infinite;
-}
-
-.floating-delay-1 {
-  animation: float 7s ease-in-out infinite 1s;
-}
-
-.floating-delay-2 {
-  animation: float 8s ease-in-out infinite 2s;
-}
-
-@keyframes glow-pulse {
-  0%, 100% { box-shadow: 0 0 24px rgba(245, 44, 155, 0.35), 0 0 48px rgba(164, 91, 255, 0.25); }
-  50% { box-shadow: 0 0 36px rgba(245, 44, 155, 0.55), 0 0 72px rgba(164, 91, 255, 0.4); }
-}
-
-.glow-pulse {
-  animation: glow-pulse 4s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  .ambient-light {
+    animation-play-state: paused;
+  }
+  .floating,
+  .floating-delay-1,
+  .floating-delay-2 {
+    animation-play-state: paused;
+  }
+  .glow-pulse {
+    animation-play-state: paused;
+  }
 }
 
 @keyframes entrance {

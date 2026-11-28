@@ -110,12 +110,7 @@ async def next_track(code: str, current_user=Depends(get_current_user)):
     room = ROOMS[code]
     room["last_accessed"] = time.time()
 
-    if room["now_playing"] is not None and len(room["queue"]) == 1:
-        # Skip current song and skip the last queued song too
-        room["queue"] = []
-        room["now_playing"] = None
-        room["is_playing"] = False
-    elif room["queue"]:
+    if room["queue"]:
         room["now_playing"] = room["queue"].pop(0)
         room["start_time"] = time.time()
         room["is_playing"] = True

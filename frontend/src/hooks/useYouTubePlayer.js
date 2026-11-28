@@ -5,6 +5,7 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
   const localPlayerRef = useRef(null);
   const progressTimerRef = useRef(null);
   const isSyncingRef = useRef(false);
+  const prevVideoIdRef = useRef(nowPlaying?.videoId || null);
 
   const videoId = nowPlaying?.videoId || null;
 
@@ -57,19 +58,31 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
 
   const onStateChange = (event) => {
     if (!isHost) return;
+    const ended = event.data === 0;
     const playing = event.data === 1;
     const paused = event.data === 2;
-    if (!playing && !paused) {
+    if (ended) {
+      stopProgressTimer();
+      setProgress(0);
+    } else if (!playing && !paused) {
       stopProgressTimer();
     } else if (playing) {
       startProgressTimer();
     }
   };
 
+  const trackDuration = _parseDuration(nowPlaying?.duration);
+  const trackDurationRef = useRef(trackDuration);
+  trackDurationRef.current = trackDuration;
+
   const startProgressTimer = () => {
     stopProgressTimer();
     progressTimerRef.current = setInterval(() => {
-      setProgress((p) => p + 1);
+      setProgress((p) => {
+        const dur = trackDurationRef.current;
+        if (dur > 0 && p >= dur) return dur;
+        return p + 1;
+      });
     }, 1000);
   };
 
@@ -80,11 +93,43 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     }
   };
 
+  // Pause progress timer when tab is hidden to avoid unnecessary re-renders
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopProgressTimer();
+      } else if (isPlaying && localPlayerRef.current) {
+        startProgressTimer();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [isPlaying]);
+
+  // Reset progress whenever the active video changes or playback clears
+  useEffect(() => {
+    if (!videoId) {
+      prevVideoIdRef.current = null;
+      localPlayerRef.current = null;
+      setProgress(0);
+      stopProgressTimer();
+      return;
+    }
+
+    if (prevVideoIdRef.current !== videoId) {
+      prevVideoIdRef.current = videoId;
+      setProgress(isHost ? 0 : (elapsedSeconds || 0));
+      if (isPlaying) {
+        startProgressTimer();
+      } else {
+        stopProgressTimer();
+      }
+    }
+  }, [videoId, isHost, isPlaying, elapsedSeconds]);
+
   // Load video when nowPlaying changes or on initial mount
   useEffect(() => {
     if (!nowPlaying) {
-      setProgress(0);
-      stopProgressTimer();
       return;
     }
     if (!localPlayerRef.current) return;
@@ -159,8 +204,7 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     return () => stopProgressTimer();
   }, []);
 
-  const trackDuration = _parseDuration(nowPlaying?.duration);
-  const progressPercent = trackDuration > 0 ? (progress / trackDuration) * 100 : 0;
+  const progressPercent = trackDuration > 0 ? Math.min((progress / trackDuration) * 100, 100) : 0;
 
   return {
     videoId,

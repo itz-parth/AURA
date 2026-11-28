@@ -24,16 +24,13 @@ backend/
 ├── app/
 │   ├── main.py              # FastAPI app, CORS, Socket.IO ASGI mount, room cleanup loop
 │   ├── core/
-│   │   ├── config.py        # DATABASE_URL, SECRET_KEY, JWT settings
-│   │   └── security.py      # password hashing, JWT create/decode, OAuth2 scheme
+│   │   └── security.py      # env loading, password hashing, JWT, OAuth2 scheme
 │   ├── database/
 │   │   └── connection.py    # async engine, session, Base, get_db()
 │   ├── models/
 │   │   └── user.py          # User SQLAlchemy model
-│   ├── schemas/
-│   │   └── auth.py          # RegisterRequest, LoginRequest
 │   ├── routes/
-│   │   ├── auth.py          # /auth/register, /auth/login
+│   │   ├── auth.py          # /auth/register, /auth/login (schemas inline)
 │   │   ├── room.py          # /rooms/ create/get/state/queue
 │   │   └── music.py         # /music/search
 │   ├── socket/
@@ -55,7 +52,7 @@ frontend/
 │   ├── services/api.js      # API base + authenticated fetch helper
 │   ├── context/AuthContext.jsx
 │   ├── pages/               # Login, Signup, Nexus, SyncStage
-│   ├── components/          # ChatPanel, StagePlayer, QueuePanel, JoinFrequencyModal, FloatingDock, AuthShell, MusicDiscovery, TrendingSocial
+│   ├── components/          # ChatPanel, StagePlayer, QueuePanel, JoinFrequencyModal, FloatingDock, AuthPage, MusicDiscovery, TrendingSocial
 │   └── components/common/   # TrackRow, MobileTabBar
 ├── public/                  # favicon, nexus artwork
 ├── package.json

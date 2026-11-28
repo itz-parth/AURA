@@ -107,14 +107,19 @@ async def sync_queue(sid, data):
     if not room:
         return
     room["queue"] = data.get("queue", room.get("queue", []))
-    new_now_playing = data.get("now_playing", room.get("now_playing"))
+    prev_now_playing = room.get("now_playing")
+    new_now_playing = data.get("now_playing", prev_now_playing)
     room["now_playing"] = new_now_playing
     # Only reset start_time when a new track starts playing
-    if new_now_playing is not None and new_now_playing.get("videoId") != room.get("now_playing", {}).get("videoId"):
+    prev_id = prev_now_playing.get("videoId") if isinstance(prev_now_playing, dict) else None
+    new_id = new_now_playing.get("videoId") if isinstance(new_now_playing, dict) else None
+    if new_now_playing is not None and new_id != prev_id:
         room["start_time"] = time.time()
     if room["now_playing"] is not None:
         explicit = data.get("is_playing")
         room["is_playing"] = False if explicit is False else True
+    else:
+        room["is_playing"] = False
     await sio.emit(
         "queue_synced",
         {
@@ -122,6 +127,27 @@ async def sync_queue(sid, data):
             "now_playing": room["now_playing"],
             "is_playing": room["is_playing"],
             "elapsed_seconds": max(0, time.time() - room["start_time"]),
+        },
+        room=SID_ROOMS[sid],
+    )
+
+
+@sio.event
+async def sync_playback(sid, data):
+    room = _get_host_room(sid, data)
+    if not room:
+        return
+    room["now_playing"] = data.get("now_playing", room.get("now_playing"))
+    room["is_playing"] = data.get("is_playing", room.get("is_playing", False))
+    room["start_time"] = time.time()
+    await sio.emit(
+        "playback_synced",
+        {
+            "code": SID_ROOMS[sid],
+            "user_id": data.get("user_id"),
+            "now_playing": room["now_playing"],
+            "is_playing": room["is_playing"],
+            "elapsed_seconds": 0,
         },
         room=SID_ROOMS[sid],
     )

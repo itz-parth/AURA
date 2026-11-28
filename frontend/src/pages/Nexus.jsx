@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
@@ -55,6 +55,21 @@ export default function Nexus() {
   const navigate = useNavigate();
   const location = useLocation();
   const [modalOpen, setModalOpen] = useState(false);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const onVisibilityChange = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  const artworkAnimate = visible
+    ? { opacity: 1, scale: 1, y: [0, -10, 0] }
+    : { opacity: 1, scale: 1 };
+
+  const orbStyle = visible
+    ? {}
+    : { animationPlayState: "paused" };
 
   return (
     <div className="min-h-screen relative overflow-hidden text-white">
@@ -62,15 +77,15 @@ export default function Nexus() {
 
       <div
         className="absolute top-1/4 left-1/4 w-96 h-96 bg-aura-pink/20 rounded-full blur-3xl floating"
-        style={{ animationDelay: "0s" }}
+        style={{ animationDelay: "0s", ...orbStyle }}
       />
       <div
         className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-aura-purple/20 rounded-full blur-3xl floating floating-delay-1"
-        style={{ animationDelay: "2s" }}
+        style={{ animationDelay: "2s", ...orbStyle }}
       />
       <div
         className="absolute top-1/3 right-1/5 w-64 h-64 bg-aura-cyan/15 rounded-full blur-2xl floating floating-delay-2"
-        style={{ animationDelay: "4s" }}
+        style={{ animationDelay: "4s", ...orbStyle }}
       />
 
       <main className="relative z-10 pt-20 pb-32 px-6 lg:px-12">
@@ -117,14 +132,10 @@ export default function Nexus() {
               <motion.div
                 key={art.id}
                 initial={{ opacity: 0, scale: 0.8 }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  y: [0, -10, 0],
-                }}
+                animate={artworkAnimate}
                 transition={{
                   duration: 4,
-                  repeat: Infinity,
+                  repeat: visible ? Infinity : 0,
                   repeatType: "mirror",
                   delay: parseFloat(art.delay),
                 }}

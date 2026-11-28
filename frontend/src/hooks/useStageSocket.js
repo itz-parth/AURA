@@ -42,8 +42,8 @@ export function useStageSocket({ socket, code, userId, setState, setListenerCoun
       if (!mounted) return;
       setState((prev) => ({
         ...prev,
-        queue: data.queue || prev?.queue,
-        now_playing: data.now_playing || prev?.now_playing,
+        queue: data.queue !== undefined ? data.queue : prev?.queue,
+        now_playing: data.now_playing !== undefined ? data.now_playing : prev?.now_playing,
         is_playing: data.is_playing ?? prev?.is_playing ?? false,
         elapsed_seconds: data.elapsed_seconds ?? prev?.elapsed_seconds ?? 0,
       }));

@@ -172,4 +172,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .auth-page *, .auth-page *::before, .auth-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .auth-visual-orb { filter: blur(12px) !important; }
+  .auth-album-wrap { filter: none !important; }
 }

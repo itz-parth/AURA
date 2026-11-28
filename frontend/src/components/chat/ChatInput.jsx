@@ -1,32 +1,35 @@
 import { Send } from "lucide-react";
 
 export default function ChatInput({ input, setInput, sendMessage, connected }) {
+  const canSend = Boolean(input.trim() && connected);
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        sendMessage();
+        if (canSend) sendMessage();
       }}
-      className="mt-2 pt-2 border-t border-white/10 flex items-end gap-2 bg-white/5 backdrop-blur-md rounded-t-none"
+      className="pt-2.5 border-t border-white/8"
     >
-      <div className="flex-1 flex items-end gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/5 border border-white/10 focus-within:border-aura-pink/50 focus-within:ring-2 focus-within:ring-aura-pink/20 transition-all">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyPress={(e) => e.key === "Enter" && sendMessage()}
-          placeholder="Type a message…"
-          className="flex-1 bg-white/5 border border-white/10 rounded-lg pl-3 pr-8 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-aura-pink transition-all placeholder-white/30"
+          disabled={!connected}
+          placeholder={connected ? "Message the room…" : "Connecting to chat…"}
+          className="flex-1 min-w-0 bg-transparent px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:outline-none disabled:opacity-50"
         />
         <button
           type="submit"
-          disabled={!input.trim() || !connected}
-          className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all shrink-0 ${
-            input.trim() && connected
-              ? "bg-aura-pink text-white shadow-[0_0_16px_rgba(245,44,155,0.4)] hover:bg-aura-pink/90"
-              : "bg-white/10 text-white/40 border border-white/10 cursor-not-allowed hover:bg-white/5"
+          disabled={!canSend}
+          aria-label="Send message"
+          className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all shrink-0 ${
+            canSend
+              ? "bg-aura-pink text-white shadow-[0_0_16px_rgba(245,44,155,0.4)] hover:brightness-110 active:scale-95 cursor-pointer"
+              : "bg-white/6 text-white/30 cursor-not-allowed"
           }`}
         >
-          <Send className="w-4 h-4" />
+          <Send className="w-3.5 h-3.5" />
         </button>
       </div>
     </form>

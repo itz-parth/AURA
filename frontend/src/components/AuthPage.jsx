@@ -1,15 +1,26 @@
 import { motion } from "framer-motion";
 import { Headphones, Music2, Radio, Users } from "lucide-react";
+import { useState, useEffect } from "react";
 
 const bars = [22, 42, 30, 58, 38, 68, 48, 78, 36, 62, 28, 52, 40, 70, 32, 46];
 
 function Equalizer({ compact = false }) {
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const onVisibilityChange = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  const animate = visible ? { scaleY: [0.45, 1, 0.62] } : {};
+
   return (
     <div className={`auth-equalizer ${compact ? "auth-equalizer--compact" : ""}`} aria-hidden="true">
       {bars.map((height, index) => (
         <motion.span
           key={`${height}-${index}`}
-          animate={{ scaleY: [0.45, 1, 0.62] }}
+          animate={animate}
           transition={{
             duration: 1.5 + (index % 4) * 0.25,
             repeat: Infinity,

@@ -19,7 +19,7 @@ connect_args = {}
 if parsed.hostname and ("neon" in parsed.hostname or "aws" in parsed.hostname):
     connect_args["ssl"] = ssl.create_default_context()
 
-engine = create_async_engine(DATABASE_URL, echo=True, connect_args=connect_args)
+engine = create_async_engine(DATABASE_URL, connect_args=connect_args)
 async_session = async_sessionmaker(engine, expire_on_commit=False)
 Base = declarative_base()
 

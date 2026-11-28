@@ -6,3 +6,8 @@ bcrypt
 python-dotenv
 alembic
 python-socketio
+
+# Test dependencies
+pytest
+pytest-asyncio
+httpx
