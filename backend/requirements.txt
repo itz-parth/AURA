@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-sqlalchemy[asyncpg]
+sqlalchemy[asyncpg,asyncio]
 python-jose[cryptography]
 bcrypt
 python-dotenv
