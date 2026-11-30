@@ -101,9 +101,13 @@ export default function SyncStage() {
   if (!loaded) return null;
 
   return (
-    <div className="min-h-screen bg-[#080A16] text-white overflow-hidden relative">
-      <div className="ambient-light" />
-
+    <div
+      className="min-h-screen bg-[#070812] text-white overflow-hidden relative flex flex-col"
+      style={{
+        backgroundImage:
+          "radial-gradient(60% 40% at 50% 0%, rgba(164,91,255,0.10), transparent 70%)",
+      }}
+    >
       <StageHeader
         code={code}
         connected={connected}
@@ -114,12 +118,12 @@ export default function SyncStage() {
       />
 
       {showLeaveConfirm && (
-        <div className="fixed top-20 right-6 z-50 bg-white/5 backdrop-blur-md border border-white/10 rounded-lg p-3 text-xs text-white/80 shadow-lg animate-in fade-in slide-in-from-right-2 duration-200">
-          Click again to confirm leaving the room.
+        <div className="fixed top-20 right-6 z-50 bg-[#0e1022] border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white/85 shadow-xl">
+          Click Leave again to exit the room.
         </div>
       )}
 
-      <main className="pt-24 pb-6 px-6 lg:px-12 max-w-7xl mx-auto relative z-10 min-h-0 overflow-hidden">
+      <main className="flex-1 py-4 px-5 lg:px-8 max-w-7xl w-full mx-auto relative z-10 min-h-0 overflow-hidden">
         {isMobile ? (
           <MobileTabBar
             code={code}

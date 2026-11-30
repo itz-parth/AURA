@@ -1,162 +1,81 @@
-import { motion } from "framer-motion";
-import { Headphones, Music2, Radio, Users } from "lucide-react";
-import { useState, useEffect } from "react";
-
-const bars = [22, 42, 30, 58, 38, 68, 48, 78, 36, 62, 28, 52, 40, 70, 32, 46];
-
-function Equalizer({ compact = false }) {
-  const [visible, setVisible] = useState(true);
-
-  useEffect(() => {
-    const onVisibilityChange = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, []);
-
-  const animate = visible ? { scaleY: [0.45, 1, 0.62] } : {};
-
-  return (
-    <div className={`auth-equalizer ${compact ? "auth-equalizer--compact" : ""}`} aria-hidden="true">
-      {bars.map((height, index) => (
-        <motion.span
-          key={`${height}-${index}`}
-          animate={animate}
-          transition={{
-            duration: 1.5 + (index % 4) * 0.25,
-            repeat: Infinity,
-            ease: "easeInOut",
-            delay: index * 0.06,
-          }}
-          style={{ height: `${height}%` }}
-        />
-      ))}
-    </div>
-  );
-}
-
-const albums = [
-  {
-    title: "Midnight City",
-    artist: "M83",
-    image:
-      "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=600&q=85",
-    className: "auth-album auth-album--one",
-  },
-  {
-    title: "Electric Feel",
-    artist: "MGMT",
-    image:
-      "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=600&q=85",
-    className: "auth-album auth-album--two",
-  },
-  {
-    title: "Night Drive",
-    artist: "Chromatics",
-    image:
-      "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=85",
-    className: "auth-album auth-album--three",
-  },
-];
+import { Radio, Headphones } from "lucide-react";
 
 export default function AuthPage({ children }) {
   return (
-    <main className="auth-page">
-      <div className="auth-noise" aria-hidden="true" />
-
-      <section className="auth-visual" aria-label="AURA listening lounge">
-        <div className="auth-visual-orb auth-visual-orb--pink" aria-hidden="true" />
-        <div className="auth-visual-orb auth-visual-orb--cyan" aria-hidden="true" />
-        <div className="auth-visual-top">
-          <div className="auth-brand" aria-label="AURA">
-            <div className="auth-brand-mark">
-              <Music2 size={20} strokeWidth={2.3} />
-            </div>
-            <span className="auth-brand-name">AURA</span>
+    <main
+      className="min-h-screen bg-[#070812] text-white grid grid-cols-1 lg:grid-cols-2"
+      style={{
+        backgroundImage:
+          "radial-gradient(55% 45% at 15% 15%, rgba(245,44,155,0.14), transparent 70%), radial-gradient(45% 40% at 85% 85%, rgba(85,217,245,0.10), transparent 70%)",
+      }}
+    >
+      {/* Left Brand Panel (Desktop) */}
+      <section
+        className="hidden lg:flex flex-col justify-between p-12 border-r border-white/8 relative overflow-hidden"
+        aria-label="AURA listening lounge"
+      >
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-aura-pink to-aura-purple flex items-center justify-center shadow-[0_0_18px_rgba(245,44,155,0.35)]">
+            <Radio className="w-4.5 h-4.5 text-white" />
           </div>
-          <span className="auth-tagline">Music hits different together.</span>
+          <span className="font-bold tracking-[0.22em] text-base">AURA</span>
         </div>
 
-        <div className="auth-art-stage">
-          {albums.map((album, index) => (
-            <motion.div
-              key={album.title}
-              className={`auth-album-wrap ${album.className}`}
-              animate={{ y: [0, index % 2 ? -13 : 11, 0], rotate: [0, index % 2 ? 2 : -2, 0] }}
-              transition={{ duration: 6 + index * 1.5, repeat: Infinity, ease: "easeInOut", delay: index * 0.4 }}
-            >
-              <div className="auth-album">
-                <img src={album.image} alt="" />
-                <div className="auth-album-shade" />
-                <div className="auth-album-info">
-                  <strong>{album.title}</strong>
-                  <span>{album.artist}</span>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-          <motion.div
-            className="auth-live-pill"
-            animate={{ y: [0, -8, 0] }}
-            transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <span className="auth-live-dot" />
-            <span>Live room</span>
-            <Equalizer compact />
-          </motion.div>
-          <motion.div
-            className="auth-listener auth-listener--one"
-            animate={{ y: [0, 9, 0] }}
-            transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <span className="auth-avatar auth-avatar--pink">M</span>
-            <span>23 listening now</span>
-          </motion.div>
-        </div>
-
-        <div className="auth-visual-copy">
-          <p className="auth-eyebrow"><Radio size={13} /> Social listening, reimagined</p>
-          <h1>
-            Your music.<br /><span>Your people.</span><br />Your frequency.
-          </h1>
-          <p className="auth-description">
-            Create a room, press play, and turn up the connection with people who get it.
-          </p>
-          <div className="auth-social-proof">
-            <div className="auth-proof-avatars" aria-hidden="true">
-              <span className="auth-avatar auth-avatar--cyan">J</span>
-              <span className="auth-avatar auth-avatar--pink">S</span>
-              <span className="auth-avatar auth-avatar--violet">K</span>
-              <span className="auth-avatar auth-avatar--more">+</span>
+        <div className="max-w-md space-y-6">
+          <div className="relative h-56 rounded-2xl overflow-hidden border border-white/10">
+            <img
+              src="/nexus/hero-stage.webp"
+              alt="AURA live room"
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#070812] via-[#070812]/25 to-transparent" />
+            <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between">
+              <span className="text-xs font-semibold text-white">
+                Shared Rooms · Real-Time Sync
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-[10px] font-semibold text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                Live
+              </span>
             </div>
-            <span><Users size={14} /> Find your people in the room</span>
+          </div>
+
+          <div className="space-y-3">
+            <h1 className="text-4xl font-bold tracking-tight leading-[1.08]">
+              Your music.{" "}
+              <span className="text-gradient">Your people.</span>{" "}
+              Your frequency.
+            </h1>
+            <p className="text-sm text-white/55 leading-relaxed">
+              Create a room, queue tracks together, and stay in sync with
+              friends from anywhere.
+            </p>
           </div>
         </div>
-        <div className="auth-visual-footer"><Headphones size={14} /> Made for the moments between songs</div>
+
+        <div className="flex items-center gap-2 text-xs text-white/35">
+          <Headphones className="w-3.5 h-3.5" />
+          <span>Made for the moments between songs</span>
+        </div>
       </section>
 
-      <section className="auth-form-side">
-        <motion.div
-          className="auth-mobile-brand"
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <div className="auth-brand" aria-label="AURA">
-            <div className="auth-brand-mark">
-              <Music2 size={20} strokeWidth={2.3} />
-            </div>
-            <span className="auth-brand-name">AURA</span>
+      {/* Right Form Panel */}
+      <section className="flex flex-col items-center justify-center p-6 sm:p-10">
+        <div className="lg:hidden flex items-center gap-2.5 mb-8">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-aura-pink to-aura-purple flex items-center justify-center shadow-[0_0_16px_rgba(245,44,155,0.35)]">
+            <Radio className="w-4 h-4 text-white" />
           </div>
-        </motion.div>
-        <motion.div
-          className="auth-panel"
-          initial={{ opacity: 0, x: 28, y: 10 }}
-          animate={{ opacity: 1, x: 0, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        >
+          <span className="font-bold tracking-[0.22em] text-sm">AURA</span>
+        </div>
+
+        <div className="w-full max-w-[420px] rounded-2xl bg-[#0e1022]/90 border border-white/10 p-6 sm:p-8 shadow-2xl">
           {children}
-        </motion.div>
-        <p className="auth-legal">By continuing, you agree to AURA's terms and privacy policy.</p>
+        </div>
+
+        <p className="mt-5 text-[11px] text-white/30 text-center">
+          By continuing, you agree to AURA&apos;s terms and privacy policy.
+        </p>
       </section>
     </main>
   );

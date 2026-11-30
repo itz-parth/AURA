@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./auth.css";
 
 @theme {
   --color-background: #080A16;
@@ -110,4 +109,21 @@
 @keyframes modal-out {
   from { opacity: 1; transform: scale(1); }
   to { opacity: 0; transform: scale(0.92); }
+}
+
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq-bar 0.75s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-bar {
+    animation: none;
+    transform: scaleY(0.6);
+  }
 }

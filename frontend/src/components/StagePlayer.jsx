@@ -1,7 +1,6 @@
 import { useRef } from "react";
 import YouTube from "react-youtube";
-import { Music2 } from "lucide-react";
-import { motion } from "framer-motion";
+import { Music2, SkipForward, Crown } from "lucide-react";
 
 import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
 import PlaybackControls from "./stage/PlaybackControls";
@@ -37,65 +36,74 @@ export default function StagePlayer({
   });
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
-      <div
-        className="absolute inset-0 -z-10 bg-[#080A16] radial-gradient bg-gradient-to-br from-aura-purple/20 via-aura-pink/10 to-transparent blur-[100px]"
-      />
+    <div
+      className="flex-1 min-h-0 flex flex-col relative overflow-hidden"
+      style={{
+        backgroundImage:
+          "radial-gradient(60% 50% at 50% 35%, rgba(245,44,155,0.12), transparent 70%)",
+      }}
+    >
+      {/* Top Action Bar */}
+      <div className="flex items-center justify-between px-6 pt-5 shrink-0">
+        {isHost ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-aura-pink/15 text-aura-pink px-2.5 py-1 rounded-full border border-aura-pink/25">
+            <Crown className="w-3 h-3" />
+            Host Controls
+          </span>
+        ) : (
+          <span className="text-[11px] text-white/40">Synced to host</span>
+        )}
 
-      <div className="relative flex-1 flex flex-col items-center justify-center p-6 lg:p-12">
         <button
+          type="button"
           onClick={onNext}
           disabled={!isHost || !onNext}
-          className={`absolute top-4 right-4 px-4 py-2 rounded-full text-xs font-semibold tracking-wide uppercase transition-all disabled:opacity-30 disabled:cursor-not-allowed ${!isHost ? "bg-white/5 border border-white/10 text-white/40" : "bg-aura-pink/10 border border-aura-pink/30 text-white hover:bg-aura-pink/20 hover:border-aura-pink/50 hover:text-white hover:shadow-[0_0_20px_rgba(245,44,155,0.5)] active:scale-95"}`}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
+            isHost
+              ? "bg-white/8 hover:bg-aura-pink/20 border border-white/12 hover:border-aura-pink/40 text-white cursor-pointer active:scale-95"
+              : "bg-white/5 border border-white/10 text-white/40"
+          }`}
         >
-          Next
+          <span>Next</span>
+          <SkipForward className="w-3.5 h-3.5" />
         </button>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.9 }}
-          className="relative group"
+      </div>
+
+      {/* Main Stage Center */}
+      <div className="flex-1 flex flex-col items-center justify-center px-6 py-6 gap-6 min-h-0">
+        <div
+          className={`w-56 h-56 lg:w-72 lg:h-72 rounded-3xl overflow-hidden border transition-shadow duration-300 shrink-0 ${
+            isPlaying
+              ? "border-aura-pink/35 shadow-[0_16px_48px_rgba(245,44,155,0.18)]"
+              : "border-white/10 shadow-2xl"
+          }`}
         >
-            <div
-              className="w-64 h-64 lg:w-80 lg:h-80 rounded-[2rem] overflow-hidden shadow-2xl border border-white/10 relative group"
-            >
-            {nowPlaying?.thumbnail ? (
-              <img
-                src={nowPlaying.thumbnail}
-                alt={nowPlaying.title}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-aura-purple/20 via-aura-pink/10 to-aura-cyan/10 flex items-center justify-center">
-              <div className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center border border-white/20">
-                <Music2 className="w-10 h-10 text-white/30" />
-                </div>
+          {nowPlaying?.thumbnail ? (
+            <img
+              src={nowPlaying.thumbnail}
+              alt={nowPlaying.title}
+              decoding="async"
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-aura-purple/15 via-aura-pink/10 to-transparent flex items-center justify-center">
+              <div className="w-16 h-16 rounded-2xl bg-white/6 flex items-center justify-center border border-white/10">
+                <Music2 className="w-8 h-8 text-white/30" />
               </div>
-            )}
-            <div className="absolute inset-0 rounded-[2rem] border border-white/20 blur-[6px]" />
+            </div>
+          )}
+        </div>
 
-            {isPlaying && (
-              <div className="absolute inset-0 rounded-full border-2 border-white/10 animate-spin-slow" />
-            )}
-          </div>
-
-          <div className="mt-8 lg:mt-12 text-center">
-            <h2 className="text-2xl lg:text-3xl font-bold text-white leading-tight mb-2">
-              {nowPlaying?.title || "No music playing"}
-            </h2>
-            <p className="text-white/60 text-sm lg:text-base mb-1">
-              {nowPlaying?.artist || "Unknown artist"}
-            </p>
-            {isHost && (
-              <span className="text-xs bg-aura-pink/10 text-aura-pink px-2 py-1 rounded-full border border-aura-pink/20">
-                HOST
-              </span>
-            )}
-          </div>
-        </motion.div>
+        <div className="text-center max-w-md w-full space-y-1">
+          <h2 className="text-xl lg:text-2xl font-bold text-white truncate">
+            {nowPlaying?.title || "No track playing"}
+          </h2>
+          <p className="text-white/55 text-sm truncate">
+            {nowPlaying?.artist || "Add a track to the queue to begin"}
+          </p>
+        </div>
 
         <PlaybackControls
-          videoId={videoId}
           trackDuration={trackDuration}
           progressPercent={progressPercent}
           progress={progress}
@@ -105,7 +113,7 @@ export default function StagePlayer({
       </div>
 
       {videoId && (
-        <div className="w-48 h-28 opacity-0 pointer-events-none">
+        <div className="w-0 h-0 overflow-hidden opacity-0 pointer-events-none">
           <YouTube
             videoId={videoId}
             opts={opts}

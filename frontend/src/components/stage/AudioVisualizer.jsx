@@ -1,41 +1,32 @@
-import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
+const BARS = [
+  { height: 22, delay: "0s" },
+  { height: 32, delay: "0.15s" },
+  { height: 18, delay: "0.3s" },
+  { height: 36, delay: "0.1s" },
+  { height: 26, delay: "0.25s" },
+  { height: 30, delay: "0.05s" },
+  { height: 20, delay: "0.2s" },
+];
 
 export default function AudioVisualizer({ isPlaying, videoId }) {
-  const [visible, setVisible] = useState(true);
-
-  useEffect(() => {
-    const onVisibilityChange = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, []);
-
-  if (!isPlaying || !videoId || !visible) {
-    return (
-      <div className="flex items-center justify-center h-full text-white/30 text-xs">
-        No audio
-      </div>
-    );
-  }
-
-  const animate = visible
-    ? { scaleY: [0.2, 1, 0.4, 0.8, 0.3, 1, 0.5, 0.2] }
-    : {};
+  const active = Boolean(isPlaying && videoId);
 
   return (
-    <div className="flex items-end gap-1 h-full">
-      {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-        <motion.div
+    <div
+      className="flex items-end justify-center gap-1 h-9"
+      aria-hidden="true"
+    >
+      {BARS.map((bar, i) => (
+        <span
           key={i}
-          animate={animate}
-          transition={{
-            duration: 0.6,
-            repeat: Infinity,
-            repeatType: "reverse",
-            delay: i * 0.1,
+          className={`w-1 rounded-full bg-gradient-to-t from-aura-pink to-aura-purple transition-opacity duration-300 ${
+            active ? "eq-bar opacity-90" : "opacity-20"
+          }`}
+          style={{
+            height: `${bar.height}px`,
+            animationDelay: bar.delay,
+            transform: active ? undefined : "scaleY(0.3)",
           }}
-          className="w-1.5 bg-gradient-to-t from-aura-pink to-aura-purple rounded-sm transition-all"
-          style={{ height: `${40 + i * 8}px` }}
         />
       ))}
     </div>

@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  LockKeyhole,
+  Mail,
+  UserRound,
+} from "lucide-react";
 import { request } from "../services/api";
 import AuthPage from "../components/AuthPage";
 
@@ -27,7 +35,9 @@ export default function Signup() {
       if (!res.ok) throw new Error(data.detail || "Registration failed");
       navigate("/login", { state: { registered: true } });
     } catch (err) {
-      setError(err.message || "We couldn't create your account. Please try again.");
+      setError(
+        err.message || "We couldn't create your account. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -35,53 +45,135 @@ export default function Signup() {
 
   return (
     <AuthPage>
-      <div className="auth-panel-heading">
-        <p className="auth-panel-kicker"><span /> Join the frequency</p>
-        <h2>Find your frequency.</h2>
-        <p>Your next favorite song is better with a few people listening along.</p>
+      <div className="mb-6 space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-aura-cyan">
+          Join the frequency
+        </p>
+        <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          Find your frequency.
+        </h2>
+        <p className="text-xs text-white/50 leading-relaxed">
+          Your next favorite song is better with friends listening along.
+        </p>
       </div>
 
       {error && (
-        <motion.div className="auth-error" role="alert" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
-          <AlertCircle size={17} />
+        <div
+          className="flex items-start gap-2 p-3 mb-4 rounded-xl border border-red-400/25 bg-red-500/10 text-red-200 text-xs"
+          role="alert"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
           <span>{error}</span>
-        </motion.div>
+        </div>
       )}
 
-      <form onSubmit={handleSubmit} className="auth-form" noValidate>
-        <div className="auth-field">
-          <label htmlFor="signup-username">Username</label>
-          <div className="auth-input-wrap">
-            <UserRound size={17} />
-            <input id="signup-username" name="username" autoComplete="username" placeholder="Choose a username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div className="space-y-1.5">
+          <label
+            htmlFor="signup-username"
+            className="block text-xs font-medium text-white/75"
+          >
+            Username
+          </label>
+          <div className="flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white/5 border border-white/10 focus-within:border-aura-pink/60 focus-within:ring-2 focus-within:ring-aura-pink/20 transition-all">
+            <UserRound className="w-4 h-4 text-white/40 shrink-0" />
+            <input
+              id="signup-username"
+              name="username"
+              autoComplete="username"
+              placeholder="Choose a username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder:text-white/30 focus:outline-none"
+            />
           </div>
         </div>
-        <div className="auth-field">
-          <label htmlFor="signup-email">Email</label>
-          <div className="auth-input-wrap">
-            <span className="auth-input-at">@</span>
-            <input id="signup-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="signup-email"
+            className="block text-xs font-medium text-white/75"
+          >
+            Email
+          </label>
+          <div className="flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white/5 border border-white/10 focus-within:border-aura-pink/60 focus-within:ring-2 focus-within:ring-aura-pink/20 transition-all">
+            <Mail className="w-4 h-4 text-white/40 shrink-0" />
+            <input
+              id="signup-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder:text-white/30 focus:outline-none"
+            />
           </div>
         </div>
-        <div className="auth-field">
-          <label htmlFor="signup-password">Password</label>
-          <div className="auth-input-wrap">
-            <LockKeyhole size={17} />
-            <input id="signup-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <button type="button" className="auth-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"}>
-              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="signup-password"
+            className="block text-xs font-medium text-white/75"
+          >
+            Password
+          </label>
+          <div className="flex items-center gap-2.5 h-11 px-3.5 rounded-xl bg-white/5 border border-white/10 focus-within:border-aura-pink/60 focus-within:ring-2 focus-within:ring-aura-pink/20 transition-all">
+            <LockKeyhole className="w-4 h-4 text-white/40 shrink-0" />
+            <input
+              id="signup-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="Create a password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder:text-white/30 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="text-white/40 hover:text-white transition-colors cursor-pointer"
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
             </button>
           </div>
-          <p className="auth-field-hint">Use a password you’ll remember. You can change it later.</p>
+          <p className="text-[11px] text-white/35">
+            Use a password you&apos;ll remember. You can change it later.
+          </p>
         </div>
-        <motion.button type="submit" className="auth-submit" disabled={loading} whileHover={loading ? undefined : { scale: 1.015 }} whileTap={loading ? undefined : { scale: 0.985 }}>
-          <span>{loading ? "Finding your people..." : "Create account"}</span>
-          {loading ? <LoaderCircle className="auth-spinner" size={19} /> : <ArrowRight size={19} />}
-        </motion.button>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="btn-gradient w-full h-11 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+        >
+          <span>{loading ? "Creating account…" : "Create account"}</span>
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <ArrowRight className="w-4 h-4" />
+          )}
+        </button>
       </form>
 
-      <p className="auth-switch">Already have an account? <Link to="/login">Head back in <ArrowRight size={14} /></Link></p>
+      <p className="mt-6 text-center text-xs text-white/45">
+        Already have an account?{" "}
+        <Link
+          to="/login"
+          className="text-aura-purple hover:text-white font-semibold inline-flex items-center gap-1 transition-colors"
+        >
+          Head back in <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </p>
     </AuthPage>
   );
 }
-
