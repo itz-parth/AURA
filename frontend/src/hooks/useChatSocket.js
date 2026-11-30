@@ -1,15 +1,15 @@
 import { useState, useEffect } from "react";
 
-export function useChatSocket({ socket, roomCode, username, onListenerChange }) {
+export function useChatSocket({ socket, roomCode, username }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
 
   useEffect(() => {
-    socket.on("chat_message", (msg) => {
+    const handleChatMessage = (msg) => {
       setMessages((prev) => [...prev, msg]);
-    });
+    };
 
-    socket.on("joined", (data) => {
+    const handleJoined = (data) => {
       setMessages((prev) => [
         ...prev,
         {
@@ -18,20 +18,16 @@ export function useChatSocket({ socket, roomCode, username, onListenerChange }) 
           system: true,
         },
       ]);
-    });
+    };
 
-    socket.on("listener_count", ({ count }) => {
-      if (onListenerChange) {
-        onListenerChange(count);
-      }
-    });
+    socket.on("chat_message", handleChatMessage);
+    socket.on("joined", handleJoined);
 
     return () => {
-      socket.off("chat_message");
-      socket.off("joined");
-      socket.off("listener_count");
+      socket.off("chat_message", handleChatMessage);
+      socket.off("joined", handleJoined);
     };
-  }, [socket, roomCode, username, onListenerChange]);
+  }, [socket, roomCode, username]);
 
   const sendMessage = () => {
     if (!input.trim()) return;

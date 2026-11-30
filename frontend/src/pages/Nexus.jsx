@@ -63,7 +63,11 @@ export default function Nexus() {
       }
       setLoading(true);
       try {
-        const res = await request("/rooms/", { method: "POST", token });
+        const res = await request("/rooms/", {
+          method: "POST",
+          body: { name: roomName.trim() },
+          token,
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to create room");
         navigate(`/stage/${data.code}`);

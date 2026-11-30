@@ -68,13 +68,17 @@ export default function SyncStage() {
       body: track,
       token,
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to add to queue: ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
         socket.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
           now_playing: data.now_playing || null,
+          is_playing: data.is_playing ?? false,
         });
       })
       .catch((err) => console.error(err));
@@ -86,13 +90,17 @@ export default function SyncStage() {
       method: "POST",
       token,
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to advance track: ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
         socket.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
           now_playing: data.now_playing || null,
+          is_playing: data.is_playing ?? false,
         });
       })
       .catch((err) => console.error(err));

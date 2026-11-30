@@ -1,5 +1,5 @@
 import time
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from app.routes.auth import get_current_user
 from app.store import ROOMS, generate_code, new_room
 
@@ -35,11 +35,15 @@ def _duration_to_seconds(value) -> int:
 
 
 @router.post("/")
-async def create_room(current_user=Depends(get_current_user)):
+async def create_room(
+    payload: dict | None = Body(default=None),
+    current_user=Depends(get_current_user),
+):
     code = generate_code()
     while code in ROOMS:
         code = generate_code()
-    ROOMS[code] = new_room(current_user.id)
+    name = payload.get("name", "Frequency") if isinstance(payload, dict) else "Frequency"
+    ROOMS[code] = new_room(current_user.id, name=name)
     return {"code": code, "room": ROOMS[code]}
 
 
@@ -91,6 +95,8 @@ async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_
         raise HTTPException(status_code=404, detail="Room not found")
 
     room = ROOMS[code]
+    if str(current_user.id) != room["host_id"]:
+        raise HTTPException(status_code=403, detail="Only host can control the queue")
     room["last_accessed"] = time.time()
     room["queue"].append(track)
 
@@ -108,6 +114,8 @@ async def next_track(code: str, current_user=Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Room not found")
 
     room = ROOMS[code]
+    if str(current_user.id) != room["host_id"]:
+        raise HTTPException(status_code=403, detail="Only host can control the queue")
     room["last_accessed"] = time.time()
 
     if room["queue"]:

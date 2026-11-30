@@ -3,7 +3,7 @@ import { createContext, useContext, useState } from "react";
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const token = localStorage.getItem("token");
+  const [token, setToken] = useState(() => localStorage.getItem("token"));
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "null");
@@ -13,6 +13,7 @@ export function AuthProvider({ children }) {
   });
 
   const login = (t, u) => {
+    setToken(t);
     setUser(u);
     localStorage.setItem("token", t);
     localStorage.setItem("user", JSON.stringify(u));
@@ -22,9 +23,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    setToken(null);
     setUser(null);
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    localStorage.removeItem("aura_username");
   };
 
   return (

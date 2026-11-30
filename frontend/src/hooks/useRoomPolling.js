@@ -11,9 +11,7 @@ export function useRoomPolling({ code, token, userId }) {
 
   async function init() {
     try {
-      const res = await request(`/rooms/${code}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await request(`/rooms/${code}`, { token });
       const data = await res.json();
       if (!mountedRef.current) return;
       setIsHost(data.room.host_id === userId);
@@ -25,9 +23,7 @@ export function useRoomPolling({ code, token, userId }) {
   async function poll() {
     if (!mountedRef.current) return;
     try {
-      const res = await request(`/rooms/${code}/state`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await request(`/rooms/${code}/state`, { token });
       if (!res.ok) {
         console.error(`Room state poll failed: ${res.status}`);
         return;

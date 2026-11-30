@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import YouTube from "react-youtube";
 import { Music2, SkipForward, Crown } from "lucide-react";
 
@@ -16,8 +15,6 @@ export default function StagePlayer({
   elapsedSeconds,
   onNext,
 }) {
-  const localPlayerRef = useRef(null);
-
   const {
     videoId,
     progress,
@@ -120,7 +117,6 @@ export default function StagePlayer({
             onStateChange={onStateChange}
             onReady={handleYouTubeReady}
             onError={(e) => console.error("YouTube Player Error:", e.data)}
-            ref={localPlayerRef}
           />
         </div>
       )}
