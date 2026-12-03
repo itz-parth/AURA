@@ -3,9 +3,13 @@ from sqlalchemy import select
 
 from app.core.deps import set_refresh_cookie
 from app.core.security import (
+    InvalidTokenError,
+    TokenExpiredError,
     create_access_token,
     create_refresh_token,
     get_password_hash,
+    rotate_refresh_token,
+    validate_refresh_token,
     verify_password,
 )
 from app.database.connection import async_session
@@ -13,6 +17,7 @@ from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
+    RefreshResponse,
     SignupRequest,
     SignupResponse,
 )
@@ -65,3 +70,35 @@ async def login(req: LoginRequest, request: Request, response: Response):
             username=user.username,
             email=user.email,
         )
+
+
+@router.post("/refresh", response_model=RefreshResponse)
+async def refresh_token(request: Request, response: Response):
+    token = request.cookies.get("refresh_token")
+    if not token:
+        raise HTTPException(status_code=401, detail="Refresh token not found")
+
+    async with async_session() as session:
+        try:
+            db_session = await validate_refresh_token(session, token)
+        except (InvalidTokenError, TokenExpiredError):
+            raise HTTPException(
+                status_code=401, detail="Refresh token invalid or expired"
+            )
+
+        result = await session.execute(
+            select(User).where(User.id == db_session.user_id)
+        )
+        user = result.scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=401, detail="User not found")
+
+        new_refresh = await rotate_refresh_token(
+            session,
+            db_session,
+            ip_address=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+        )
+        set_refresh_cookie(response, new_refresh)
+        new_access = create_access_token(data={"sub": user.email})
+        return RefreshResponse(access_token=new_access)

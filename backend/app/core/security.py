@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import (
@@ -16,12 +17,24 @@ from app.core.config import (
 from app.models.session import Session
 
 __all__ = [
+    "InvalidTokenError",
+    "TokenExpiredError",
     "oauth2_scheme",
     "verify_password",
     "get_password_hash",
     "create_access_token",
     "create_refresh_token",
+    "validate_refresh_token",
+    "rotate_refresh_token",
 ]
+
+
+class InvalidTokenError(Exception):
+    pass
+
+
+class TokenExpiredError(Exception):
+    pass
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -43,12 +56,11 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-async def create_refresh_token(
-    db: AsyncSession,
+def _build_session(
     user_id,
     ip_address: str | None = None,
     user_agent: str | None = None,
-) -> str:
+) -> tuple[str, Session]:
     token = secrets.token_urlsafe(64)
     hashed_token = hashlib.sha256(token.encode("utf-8")).hexdigest()
     now = datetime.now(timezone.utc)
@@ -62,6 +74,50 @@ async def create_refresh_token(
         last_used=now,
         expires_at=now + timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES),
     )
+    return token, session
+
+
+async def create_refresh_token(
+    db: AsyncSession,
+    user_id,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> str:
+    token, session = _build_session(user_id, ip_address=ip_address, user_agent=user_agent)
     db.add(session)
     await db.commit()
     return token
+
+
+async def validate_refresh_token(db: AsyncSession, token: str) -> Session:
+    hashed = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    result = await db.execute(select(Session).where(Session.hashed_token == hashed))
+    session = result.scalar_one_or_none()
+
+    if not session or session.revoked_at is not None:
+        raise InvalidTokenError("Invalid or revoked refresh token")
+
+    if session.expires_at < datetime.now(timezone.utc):
+        raise TokenExpiredError("Refresh token expired")
+
+    return session
+
+
+async def rotate_refresh_token(
+    db: AsyncSession,
+    old_session: Session,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> str:
+    now = datetime.now(timezone.utc)
+    old_session.revoked_at = now
+    old_session.last_used = now
+
+    new_token, new_session = _build_session(
+        old_session.user_id,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+    db.add(new_session)
+    await db.commit()
+    return new_token

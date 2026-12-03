@@ -19,7 +19,7 @@ class Session(Base):
         index=True,
     )
 
-    hashed_token = Column(String(255), unique=True, nullable=False)
+    hashed_token= Column(String(255), unique=True, index=True, nullable=False)
     ip_address = Column(INET)
     user_agent = Column(Text)
 
