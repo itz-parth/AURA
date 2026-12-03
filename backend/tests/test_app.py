@@ -26,7 +26,7 @@ def test_music_search_endpoint_exists():
 
 def test_next_track_advances_single_queued_item():
     from types import SimpleNamespace
-    from app.routes.auth import get_current_user
+    from app.core.deps import get_current_user
     from app.store import ROOMS, new_room
 
     code = "999991"

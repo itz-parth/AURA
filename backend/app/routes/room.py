@@ -1,6 +1,6 @@
 import time
 from fastapi import APIRouter, Body, Depends, HTTPException
-from app.routes.auth import get_current_user
+from app.core.deps import get_current_user
 from app.store import ROOMS, generate_code, new_room
 
 router = APIRouter()
