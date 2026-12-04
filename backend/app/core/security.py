@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -56,6 +57,16 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
+def _sanitize_ip(ip_address: str | None) -> str | None:
+    """Return a valid IP string for PostgreSQL INET, or None if invalid."""
+    if not ip_address:
+        return None
+    try:
+        return str(ipaddress.ip_address(ip_address.strip()))
+    except ValueError:
+        return None
+
+
 def _build_session(
     user_id,
     ip_address: str | None = None,
@@ -68,7 +79,7 @@ def _build_session(
     session = Session(
         user_id=user_id,
         hashed_token=hashed_token,
-        ip_address=ip_address,
+        ip_address=_sanitize_ip(ip_address),
         user_agent=user_agent,
         created_at=now,
         last_used=now,

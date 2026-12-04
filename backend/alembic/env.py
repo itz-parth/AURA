@@ -1,13 +1,12 @@
 import asyncio
-import ssl
+import os
 from logging.config import fileConfig
-from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
 
-from app.database.connection import Base
+from app.database.connection import Base, normalize_database_url
 import app.models.user  # noqa: F401
 import app.models.session  # noqa: F401
 
@@ -16,7 +15,6 @@ load_dotenv()
 config = context.config
 
 # Override URL from environment (.env) if available
-import os
 env_url = os.getenv("DATABASE_URL")
 if env_url:
     config.set_main_option("sqlalchemy.url", env_url)
@@ -27,22 +25,9 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-def _normalize_url(url):
-    # Normalize postgresql:// → postgresql+asyncpg://
-    if url.startswith("postgresql://"):
-        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    # Strip sslmode/channel_binding (not supported by asyncpg directly)
-    parsed = urlparse(url)
-    query = dict(parse_qsl(parsed.query))
-    for key in ("sslmode", "channel_binding"):
-        query.pop(key, None)
-    url = urlunparse(parsed._replace(query=urlencode(query)))
-    return url, parsed
-
-
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
-    url, _ = _normalize_url(url)
+    url, _ = normalize_database_url(url)
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -56,11 +41,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     url = config.get_main_option("sqlalchemy.url")
-    url, parsed = _normalize_url(url)
-
-    connect_args = {}
-    if parsed.hostname and ("neon" in parsed.hostname or "aws" in parsed.hostname):
-        connect_args["ssl"] = ssl.create_default_context()
+    url, connect_args = normalize_database_url(url)
 
     connectable = create_async_engine(url, poolclass=None, connect_args=connect_args)
 
