@@ -1,11 +1,16 @@
+import logging
 import time
 import socketio
+from socketio.exceptions import ConnectionRefusedError
 from app.store import ROOMS
 from app.database.connection import async_session
 from app.models.user import User
 from app.core.config import CORS_ORIGINS
 from app.core.security import decode_access_token, InvalidTokenError, TokenExpiredError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+logger = logging.getLogger(__name__)
 
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=CORS_ORIGINS)
 
@@ -29,33 +34,47 @@ def _get_host_room(sid: str) -> dict | None:
 
 
 @sio.event
-async def connect(sid, environ, auth):
+async def connect(sid, environ, auth=None):
+    """Authenticate an incoming Socket.IO connection.
+
+    `auth` defaults to None on purpose: python-socketio invokes this handler
+    without the argument when the client sends an empty auth payload, and only
+    retries with None after a TypeError. Making it optional keeps the handler
+    from being called twice and stops the TypeError from being raised.
+    """
     token = None
     if auth and isinstance(auth, dict):
         token = auth.get("token") or auth.get("access_token")
-    
+
     if not token:
-        print(f"Socket connection rejected: no token provided")
+        logger.warning("Socket connection rejected: no token provided")
         raise ConnectionRefusedError("Authentication required")
-    
+
     try:
         payload = decode_access_token(token)
         user_id = payload.get("sub")
         if not user_id:
             raise InvalidTokenError("Token missing subject")
-        
+    except (InvalidTokenError, TokenExpiredError) as e:
+        logger.warning(f"Socket connection rejected: {e}")
+        raise ConnectionRefusedError("Invalid or expired token")
+
+    user = None
+    try:
         async with async_session() as session:
             result = await session.execute(select(User).where(User.email == user_id))
             user = result.scalar_one_or_none()
-            if not user:
-                raise InvalidTokenError("User not found")
-            user_id = str(user.id)
-        
-        SID_USER[sid] = user_id
-        print(f"Socket authenticated: {sid} (user: {user_id})")
-    except (InvalidTokenError, TokenExpiredError) as e:
-        print(f"Socket connection rejected: {e}")
+    except SQLAlchemyError as e:
+        logger.error(f"Socket connection rejected: database unavailable ({e})")
+        raise ConnectionRefusedError("Database unavailable")
+
+    if not user:
+        logger.warning("Socket connection rejected: user not found")
         raise ConnectionRefusedError("Invalid or expired token")
+
+    user_id = str(user.id)
+    SID_USER[sid] = user_id
+    logger.info(f"Socket authenticated: {sid} (user: {user_id})")
 
 
 @sio.event
@@ -67,7 +86,7 @@ async def disconnect(sid):
             ROOM_SIDS.pop(code, None)
         await _emit_listener_count(code)
     SID_USER.pop(sid, None)
-    print(f"Socket disconnected: {sid}")
+    logger.info(f"Socket disconnected: {sid}")
 
 
 @sio.event

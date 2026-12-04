@@ -41,5 +41,12 @@ fastapi_app.include_router(auth.router, prefix="/auth")
 fastapi_app.include_router(room.router, prefix="/rooms")
 fastapi_app.include_router(music.router, prefix="/music")
 
+
+@fastapi_app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+async def health():
+    """Health check endpoint used by the platform's uptime probes."""
+    return {"status": "ok", "service": "aura-backend"}
+
+
 # Socket.IO ASGI app wraps the FastAPI app
 app = socketio.ASGIApp(sio, fastapi_app)

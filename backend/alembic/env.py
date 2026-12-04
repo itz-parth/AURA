@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
 
-from app.database.connection import Base, normalize_database_url
+from app.database.connection import Base, connect_with_retry, normalize_database_url
 import app.models.user  # noqa: F401
 import app.models.session  # noqa: F401
 
@@ -14,10 +14,13 @@ load_dotenv()
 
 config = context.config
 
-# Override URL from environment (.env) if available
+# Override URL from environment (.env) if available.
+# Percent signs are escaped because ConfigParser performs interpolation on
+# values, and a percent-encoded password (common on managed Postgres providers)
+# would otherwise raise "invalid interpolation syntax".
 env_url = os.getenv("DATABASE_URL")
 if env_url:
-    config.set_main_option("sqlalchemy.url", env_url)
+    config.set_main_option("sqlalchemy.url", env_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -46,7 +49,8 @@ def run_migrations_online() -> None:
     connectable = create_async_engine(url, poolclass=None, connect_args=connect_args)
 
     async def run_async_migrations():
-        async with connectable.connect() as connection:
+        connection = await connect_with_retry(connectable)
+        async with connection:
             await connection.run_sync(do_run_migrations)
 
     def do_run_migrations(sync_connection):

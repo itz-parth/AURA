@@ -19,6 +19,7 @@ AURA pairs a **Nexus** lobby for creating and joining 6-digit room frequencies w
 - [API Reference](#api-reference)
   - [REST Endpoints](#rest-endpoints)
   - [Socket.IO Events](#socketio-events)
+- [Deployment](#deployment)
 - [Testing & Quality](#testing--quality)
 - [Project Structure](#project-structure)
 
@@ -112,9 +113,10 @@ The Vite development server will start at `http://localhost:5173` and connect to
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string |
-| `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs |
-| `COOKIE_SECURE` | No | `true` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none` |
+| `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string. Percent-encoded passwords are supported, and TLS is enabled automatically for any non-local host |
+| `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs — set a strong random value in production |
+| `COOKIE_SECURE` | No | `false` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none` |
+| `CORS_ORIGINS` | No | `https://aura-opal-pi.vercel.app,http://localhost:5173` | Comma-separated list of origins allowed by both the REST API and Socket.IO |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -131,6 +133,7 @@ The Vite development server will start at `http://localhost:5173` and connect to
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
+| `GET` | `/` | Public | Health check used by the platform's uptime probes |
 | `POST` | `/auth/register` | Public | Register a new user account |
 | `POST` | `/auth/login` | Public | Authenticate user, return access token, and set `refresh_token` cookie |
 | `POST` | `/auth/refresh` | Cookie | Rotate refresh token and issue a new JWT access token |
@@ -150,6 +153,44 @@ The Vite development server will start at `http://localhost:5173` and connect to
 | `sync_playback` | Client → Server → Room | Host only | Updates `now_playing`, `is_playing`, and `start_time`; emits `playback_synced` |
 | `sync_queue` | Client → Server → Room | Host only | Updates `queue` and `now_playing`; emits `queue_synced` |
 | `disconnect` | Client → Server | None | Removes `sid` tracking and emits updated `listener_count` |
+
+## Deployment
+
+### Backend (Render)
+
+The schema is owned by Alembic, so migrations must run **before** the server starts. A
+`GET /` health endpoint is exposed for the platform's uptime probes.
+
+| Setting | Value |
+|---------|-------|
+| Root Directory | repository root |
+| Build Command | `cd backend && pip install -r requirements.txt` |
+| Start Command | `cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+
+Running migrations in the start command keeps the schema in sync on every deploy and
+whenever a free-tier instance spins back up. Render's `preDeployCommand` is not used
+because it is only available on paid plans.
+
+Required environment variables:
+
+| Variable | Description |
+|----------|-------------|
+| `DATABASE_URL` | PostgreSQL connection string for the same database the app uses |
+| `SECRET_KEY` | JWT signing secret — generate a strong random value |
+| `COOKIE_SECURE` | `true` in production so the refresh cookie is sent over HTTPS |
+| `CORS_ORIGINS` | Comma-separated list of allowed frontend origins |
+
+Keep `WEB_CONCURRENCY=1`: active rooms (`ROOMS`, `SID_ROOMS`) live in process memory,
+so a second worker would serve a different view of the same room.
+
+### Frontend (Vercel)
+
+| Variable | Description |
+|----------|-------------|
+| `VITE_API_BASE` | Backend REST base URL, e.g. `https://aura-n3yr.onrender.com` |
+| `VITE_SOCKET_URL` | Backend Socket.IO URL, e.g. `https://aura-n3yr.onrender.com` |
+
+Vite inlines these at build time, so the deployment must be rebuilt after they change.
 
 ---
 
