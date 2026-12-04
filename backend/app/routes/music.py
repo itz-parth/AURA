@@ -1,6 +1,7 @@
+import asyncio
 import re
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from ytmusicapi import YTMusic
 
 ytmusic = YTMusic()
@@ -21,7 +22,11 @@ def _get_high_res_thumbnail(thumbnails: list[dict] | None) -> str:
 
 @router.get("/search")
 async def search_music(q: str = Query(..., min_length=1)):
-    results = ytmusic.search(q, filter="songs", limit=10)
+    try:
+        results = await asyncio.to_thread(ytmusic.search, q, filter="songs", limit=10)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Music search unavailable")
+
     tracks = []
     for item in results:
         tracks.append(
