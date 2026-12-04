@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
 
 from app.database.connection import Base
+import app.models.user  # noqa: F401
+import app.models.session  # noqa: F401
 
 load_dotenv()
 
