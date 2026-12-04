@@ -1,6 +1,3 @@
-from fastapi import APIRouter, HTTPException, Request, Response
-from sqlalchemy import select
-
 from app.core.deps import set_refresh_cookie
 from app.core.security import (
     InvalidTokenError,
@@ -14,13 +11,15 @@ from app.core.security import (
 )
 from app.database.connection import async_session
 from app.models.user import User
-from app.schemas.auth import (
+from app.schemas.authSchema import (
     LoginRequest,
     LoginResponse,
     RefreshResponse,
     SignupRequest,
     SignupResponse,
 )
+from fastapi import APIRouter, HTTPException, Request, Response
+from sqlalchemy import select
 
 router = APIRouter()
 
@@ -28,7 +27,9 @@ router = APIRouter()
 @router.post("/register", response_model=SignupResponse)
 async def register(req: SignupRequest):
     async with async_session() as session:
-        result = await session.execute(select(User).where(User.username == req.username))
+        result = await session.execute(
+            select(User).where(User.username == req.username)
+        )
         if result.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Username already registered")
         result = await session.execute(select(User).where(User.email == req.email))
@@ -51,9 +52,7 @@ async def login(req: LoginRequest, request: Request, response: Response):
         result = await session.execute(select(User).where(User.email == req.email))
         user = result.scalar_one_or_none()
         if not user or not verify_password(req.password, user.hashed_password):
-            raise HTTPException(
-                status_code=400, detail="Incorrect email or password"
-            )
+            raise HTTPException(status_code=400, detail="Incorrect email or password")
 
         access_token = create_access_token(data={"sub": user.email})
         refresh_token = await create_refresh_token(

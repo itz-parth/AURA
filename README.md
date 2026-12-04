@@ -1,107 +1,218 @@
 # AURA
 
-Social listening rooms: create or join a room, sync YouTube playback with others, chat live, and share a queue. Built as a lobby (Nexus) plus per-room stages with host/guest permissions.
+**Synchronized social listening rooms** — create or join a room, stream YouTube playback in lockstep with friends, manage a shared queue, and chat in real time.
 
-## What it does
+AURA pairs a **Nexus** lobby for creating and joining 6-digit room frequencies with per-room **Sync Stages** powered by host-authoritative playback synchronization.
 
-- Login / signup with JWT authentication (PostgreSQL for accounts)
-- Create rooms (6-digit codes) and join existing rooms — protected Nexus and Stage routes
-- Host controls playback and queue; guests mirror the host
-- Live room chat over Socket.IO
-- YouTube playback via react-youtube (host drives, guests follow)
-- Queue search via `/music/search` (ytmusicapi)
+---
 
-## Technology stack
+## Table of Contents
 
-**Backend:** FastAPI, async SQLAlchemy + PostgreSQL, python-jose (JWT), bcrypt, python-socketio, alembic, ytmusicapi
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Backend Setup](#backend-setup)
+  - [Frontend Setup](#frontend-setup)
+- [Environment Variables](#environment-variables)
+- [API Reference](#api-reference)
+  - [REST Endpoints](#rest-endpoints)
+  - [Socket.IO Events](#socketio-events)
+- [Testing & Quality](#testing--quality)
+- [Project Structure](#project-structure)
 
-**Frontend:** React 19, Vite, Tailwind CSS v4, Socket.IO client, react-youtube, Framer Motion, Lucide React, react-router-dom
+---
 
-## Project structure
+## Features
 
-```
-backend/
-├── app/
-│   ├── main.py              # FastAPI app, CORS, Socket.IO ASGI mount, room cleanup loop
-│   ├── core/
-│   │   └── security.py      # env loading, password hashing, JWT, OAuth2 scheme
-│   ├── database/
-│   │   └── connection.py    # async engine, session, Base, get_db()
-│   ├── models/
-│   │   └── user.py          # User SQLAlchemy model
-│   ├── routes/
-│   │   ├── auth.py          # /auth/register, /auth/login (schemas inline)
-│   │   ├── room.py          # /rooms/ create/get/state/queue
-│   │   └── music.py         # /music/search
-│   ├── socket/
-│   │   └── events.py        # flat @sio.event handlers (join_room, chat_message, sync_playback, sync_queue)
-│   └── store.py             # in-memory room state (ROOMS dict)
-├── alembic/                 # DB migrations for users table
-├── requirements.txt
-└── README.md
-```
+- **Authentication & Session Security:** User registration and login backed by PostgreSQL, issuing JWT access tokens alongside HTTP-only `refresh_token` cookies with database-persisted refresh token rotation (`/auth/refresh`).
+- **Protected Lobby & Stage Routes:** Authenticated routing across `/nexus` (room creation/joining) and `/stage/:code` (live listening stage).
+- **Host-Authoritative Playback Sync:** The room host controls play/pause, seeking, and queue progression via `react-youtube`; guests automatically mirror the host and sync to the current elapsed timestamp upon joining.
+- **Shared Queue & Music Search:** Search tracks via `/music/search` (powered by `ytmusicapi`) and queue them with automatic track progression.
+- **Real-Time Chat & Presence:** Live room chat and real-time `listener_count` updates over Socket.IO.
+- **Automatic Room Eviction:** In-memory rooms are cleaned up automatically by a background task after 5 minutes of inactivity.
 
-```
-frontend/
-├── src/
-│   ├── main.jsx             # React entry
-│   ├── App.jsx              # router + protected routes
-│   ├── index.css            # Tailwind imports + design tokens
-│   ├── auth.css             # auth-page styles
-│   ├── socket.js            # socket.io-client singleton
-│   ├── services/api.js      # API base + authenticated fetch helper
-│   ├── context/AuthContext.jsx
-│   ├── pages/               # Login, Signup, Nexus, SyncStage
-│   ├── components/          # ChatPanel, StagePlayer, QueuePanel, JoinFrequencyModal, FloatingDock, AuthPage, MusicDiscovery, TrendingSocial
-│   └── components/common/   # TrackRow, MobileTabBar
-├── public/                  # favicon, nexus artwork
-├── package.json
-├── vite.config.js
-├── tailwind.config.js
-└── postcss.config.js
+---
+
+## Architecture
+
+A single `socketio.ASGIApp` wraps the FastAPI application so REST endpoints and WebSocket connections share one port (`:8000`). Persistent user accounts and refresh sessions live in PostgreSQL, while active room state (`ROOMS`, `SID_ROOMS`, `ROOM_SIDS`) lives in memory for low-latency broadcast.
+
+```mermaid
+flowchart LR
+    Client["React 19 Frontend\n(Vite + Socket.IO + react-youtube)"]
+    ASGI["ASGI Server (:8000)\nsocketio.ASGIApp -> FastAPI"]
+    PG[("PostgreSQL\nusers & sessions")]
+    Mem["In-Memory Store\nROOMS, SID_ROOMS, ROOM_SIDS"]
+    YTM["YouTube Music\n(ytmusicapi)"]
+
+    Client -- "REST (JWT + Refresh Cookie)" --> ASGI
+    Client <-- "Socket.IO (Sync & Chat)" --> ASGI
+    ASGI --> PG
+    ASGI --> Mem
+    ASGI --> YTM
 ```
 
-## Environment variables
+---
 
-Create `backend/.env` (never commit real values):
+## Tech Stack
 
-| Variable | Description |
-|----------|-------------|
-| DATABASE_URL | PostgreSQL connection URL (asyncpg driver). Example: `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` |
-| SECRET_KEY | JWT signing secret (change in production) |
+| Layer | Technologies |
+|-------|-------------|
+| **Backend** | FastAPI, Uvicorn, Python-SocketIO (ASGI), SQLAlchemy (async), Alembic |
+| **Database** | PostgreSQL (`asyncpg`) |
+| **Auth & Security** | `python-jose` (HS256 JWT), `bcrypt`, HTTP-only refresh cookies |
+| **Music Search** | `ytmusicapi` |
+| **Frontend** | React 19, Vite 8, React Router 7, Tailwind CSS v4, Framer Motion, Lucide React |
+| **Media & Real-Time** | `react-youtube`, `socket.io-client` |
+| **Testing & Linting** | `pytest`, `pytest-asyncio`, `httpx`, Playwright, `oxlint` |
 
-## Running locally
+---
 
-**Backend**
-```
+## Getting Started
+
+### Prerequisites
+
+- **Python** 3.11+
+- **Node.js** 20+ and **npm**
+- **PostgreSQL** instance running locally or remotely
+
+### Backend Setup
+
+```bash
 cd backend
 pip install -r requirements.txt
-# create .env with DATABASE_URL and SECRET_KEY
-alembic upgrade head          # optional: creates the users table
-uvicorn app.main:app --reload   # serves REST + Socket.IO on :8000
 ```
 
-**Frontend**
+Create a `.env` file in `backend/` (or the repository root) using the [Environment Variables](#environment-variables) below, then run database migrations and start the server:
+
+```bash
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
+
+The API and Socket.IO server will be available at `http://localhost:8000`.
+
+### Frontend Setup
+
+```bash
 cd frontend
 npm install
-npm run dev                   # Vite dev server on :5173
-npm run build                 # production build
-npm run lint                  # oxlint
+npm run dev
 ```
 
-The frontend expects the backend at `http://localhost:8000`.
+The Vite development server will start at `http://localhost:5173` and connect to `http://localhost:8000` by default.
 
-## Socket.IO architecture
+---
 
-Flat event handlers (no manager classes). A single `socketio.ASGIApp` wraps the FastAPI app so REST and WebSocket share one port. `SID_ROOMS` maps `sid -> room_code`; room state lives in an in-memory `ROOMS` dict.
+## Environment Variables
 
-| Event | Direction | Guard | Effect |
-|-------|-----------|-------|--------|
-| join_room | C→S | none | `enter_room`, track sid, emit `joined` |
-| chat_message | C→S→C | none | broadcast to room |
-| sync_playback | C→S→C | sender is host | update room playback, emit `playback_synced` |
-| sync_queue | C→S→C | sender is host | update room queue, emit `queue_synced` |
-| disconnect | C→S | none | untrack sid |
+### Backend (`backend/.env` or root `.env`)
 
-Rooms stay in memory and are evicted by a background cleanup loop after 5 minutes of inactivity.
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string |
+| `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs |
+| `COOKIE_SECURE` | No | `true` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none` |
+
+### Frontend (`frontend/.env.local`)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `VITE_API_BASE` | No | `http://localhost:8000` | Base URL for backend REST requests |
+| `VITE_SOCKET_URL` | No | `http://localhost:8000` | Base URL for Socket.IO connection |
+
+---
+
+## API Reference
+
+### REST Endpoints
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `POST` | `/auth/register` | Public | Register a new user account |
+| `POST` | `/auth/login` | Public | Authenticate user, return access token, and set `refresh_token` cookie |
+| `POST` | `/auth/refresh` | Cookie | Rotate refresh token and issue a new JWT access token |
+| `POST` | `/rooms/` | Bearer JWT | Create a new room with a 6-digit code |
+| `GET` | `/rooms/{code}` | Public | Fetch room metadata by code |
+| `GET` | `/rooms/{code}/state` | Public | Get `now_playing`, `elapsed_seconds`, `queue`, and `is_playing` |
+| `POST` | `/rooms/{code}/queue` | Bearer JWT (Host) | Append a track to the room queue |
+| `POST` | `/rooms/{code}/next` | Bearer JWT (Host) | Advance playback to the next queued track |
+| `GET` | `/music/search?q=...` | Public | Search YouTube Music songs via `ytmusicapi` |
+
+### Socket.IO Events
+
+| Event | Direction | Guard | Behavior |
+|-------|-----------|-------|----------|
+| `join_room` | Client → Server | None | Joins room, tracks `sid`, broadcasts `joined` and `listener_count`, and emits `playback_synced` to the joiner |
+| `chat_message` | Client → Server → Room | None | Broadcasts chat payload to all other clients in the room |
+| `sync_playback` | Client → Server → Room | Host only | Updates `now_playing`, `is_playing`, and `start_time`; emits `playback_synced` |
+| `sync_queue` | Client → Server → Room | Host only | Updates `queue` and `now_playing`; emits `queue_synced` |
+| `disconnect` | Client → Server | None | Removes `sid` tracking and emits updated `listener_count` |
+
+---
+
+## Testing & Quality
+
+**Backend (Pytest)**
+```bash
+cd backend
+pytest
+```
+
+**Frontend (Lint, Build & Playwright E2E)**
+```bash
+cd frontend
+npm run lint
+npm run build
+npx playwright test
+```
+
+---
+
+## Project Structure
+
+```text
+AURA/
+├── backend/
+│   ├── alembic/                  # Database migrations (users, sessions)
+│   ├── app/
+│   │   ├── core/
+│   │   │   ├── config.py         # Environment & token/cookie configuration
+│   │   │   ├── deps.py           # Auth dependencies & refresh cookie helpers
+│   │   │   └── security.py       # Password hashing, JWT & refresh token rotation
+│   │   ├── database/
+│   │   │   └── connection.py     # Async SQLAlchemy engine & session factory
+│   │   ├── models/
+│   │   │   ├── session.py        # Refresh session model
+│   │   │   └── user.py           # User account model
+│   │   ├── routes/
+│   │   │   ├── auth.py           # /auth endpoints
+│   │   │   ├── music.py          # /music/search endpoint
+│   │   │   └── room.py           # /rooms endpoints
+│   │   ├── schemas/
+│   │   │   └── authSchema.py     # Pydantic auth schemas
+│   │   ├── socket/
+│   │   │   └── events.py         # Socket.IO event handlers
+│   │   ├── main.py               # FastAPI + Socket.IO ASGI entrypoint & cleanup loop
+│   │   └── store.py              # In-memory ROOMS store
+│   ├── tests/                    # Backend unit & API tests
+│   └── requirements.txt
+└── frontend/
+    ├── public/                   # Static assets & Nexus artwork
+    ├── src/
+    │   ├── components/           # UI panels & subcomponents (auth, chat, common, stage)
+    │   ├── context/              # AuthContext
+    │   ├── hooks/                # Custom hooks (socket, polling, YouTube player)
+    │   ├── pages/                # Login, Signup, Nexus, SyncStage
+    │   ├── services/             # REST API client
+    │   ├── App.jsx               # Router & protected route wrapper
+    │   ├── index.css             # Tailwind v4 & design tokens
+    │   ├── main.jsx              # React entrypoint
+    │   └── socket.js             # Socket.IO client singleton
+    ├── tests/                    # Playwright E2E tests
+    ├── package.json
+    ├── vite.config.js
+    └── vercel.json
+```
