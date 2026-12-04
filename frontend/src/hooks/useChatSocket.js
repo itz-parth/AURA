@@ -5,6 +5,8 @@ export function useChatSocket({ socket, roomCode, username }) {
   const [input, setInput] = useState("");
 
   useEffect(() => {
+    if (!socket) return;
+
     const handleChatMessage = (msg) => {
       setMessages((prev) => [...prev, msg]);
     };
@@ -30,7 +32,7 @@ export function useChatSocket({ socket, roomCode, username }) {
   }, [socket, roomCode, username]);
 
   const sendMessage = () => {
-    if (!input.trim()) return;
+    if (!socket || !input.trim()) return;
     const message = {
       user: username || "User",
       text: input,

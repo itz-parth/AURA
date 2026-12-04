@@ -8,6 +8,7 @@ export async function request(path, { method = "GET", body, token } = {}) {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
+    credentials: "include",
   });
   return res;
 }

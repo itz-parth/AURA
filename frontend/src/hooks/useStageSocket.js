@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 
 export function useStageSocket({ socket, code, userId, setState, setListenerCount }) {
-  const [connected, setConnected] = useState(socket.connected);
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
+    if (!socket) return;
+
     let mounted = true;
 
     const handleConnect = () => {

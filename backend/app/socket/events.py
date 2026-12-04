@@ -3,12 +3,15 @@ import socketio
 from app.store import ROOMS
 from app.database.connection import async_session
 from app.models.user import User
+from app.core.config import CORS_ORIGINS
+from app.core.security import decode_access_token, InvalidTokenError, TokenExpiredError
 from sqlalchemy import select
 
-sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
+sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=CORS_ORIGINS)
 
 SID_ROOMS: dict[str, str] = {}
 ROOM_SIDS: dict[str, set[str]] = {}
+SID_USER: dict[str, str] = {}
 
 
 async def _emit_listener_count(code: str) -> None:
@@ -16,17 +19,43 @@ async def _emit_listener_count(code: str) -> None:
     await sio.emit("listener_count", {"count": count}, room=code)
 
 
-def _get_host_room(sid: str, data: dict) -> dict | None:
+def _get_host_room(sid: str) -> dict | None:
     code = SID_ROOMS.get(sid)
+    user_id = SID_USER.get(sid)
     room = ROOMS.get(code) if code else None
-    if not room or data.get("user_id") != room.get("host_id"):
+    if not room or user_id != room.get("host_id"):
         return None
     return room
 
 
 @sio.event
 async def connect(sid, environ, auth):
-    print(f"Socket connected: {sid}")
+    token = None
+    if auth and isinstance(auth, dict):
+        token = auth.get("token") or auth.get("access_token")
+    
+    if not token:
+        print(f"Socket connection rejected: no token provided")
+        raise ConnectionRefusedError("Authentication required")
+    
+    try:
+        payload = decode_access_token(token)
+        user_id = payload.get("sub")
+        if not user_id:
+            raise InvalidTokenError("Token missing subject")
+        
+        async with async_session() as session:
+            result = await session.execute(select(User).where(User.email == user_id))
+            user = result.scalar_one_or_none()
+            if not user:
+                raise InvalidTokenError("User not found")
+            user_id = str(user.id)
+        
+        SID_USER[sid] = user_id
+        print(f"Socket authenticated: {sid} (user: {user_id})")
+    except (InvalidTokenError, TokenExpiredError) as e:
+        print(f"Socket connection rejected: {e}")
+        raise ConnectionRefusedError("Invalid or expired token")
 
 
 @sio.event
@@ -37,6 +66,7 @@ async def disconnect(sid):
         if not ROOM_SIDS[code]:
             ROOM_SIDS.pop(code, None)
         await _emit_listener_count(code)
+    SID_USER.pop(sid, None)
     print(f"Socket disconnected: {sid}")
 
 
@@ -44,6 +74,11 @@ async def disconnect(sid):
 async def join_room(sid, data):
     code = data.get("code")
     if not code:
+        return
+
+    user_id = SID_USER.get(sid)
+    if not user_id:
+        await sio.emit("error", {"message": "Not authenticated"}, room=sid)
         return
 
     prev_code = SID_ROOMS.get(sid)
@@ -63,7 +98,7 @@ async def join_room(sid, data):
     username = "Someone"
     try:
         async with async_session() as session:
-            result = await session.execute(select(User).where(User.id == data.get("user_id")))
+            result = await session.execute(select(User).where(User.id == user_id))
             user = result.scalar_one_or_none()
             if user:
                 username = user.username
@@ -72,7 +107,7 @@ async def join_room(sid, data):
 
     await sio.emit(
         "joined",
-        {"code": code, "user_id": data.get("user_id"), "username": username},
+        {"code": code, "user_id": user_id, "username": username},
         room=code,
     )
     await _emit_listener_count(code)
@@ -85,7 +120,7 @@ async def join_room(sid, data):
             "playback_synced",
             {
                 "code": code,
-                "user_id": data.get("user_id"),
+                "user_id": user_id,
                 "now_playing": room.get("now_playing"),
                 "is_playing": room.get("is_playing", False),
                 "elapsed_seconds": elapsed,
@@ -97,13 +132,14 @@ async def join_room(sid, data):
 @sio.event
 async def chat_message(sid, data):
     code = SID_ROOMS.get(sid)
-    if code:
-        await sio.emit("chat_message", data, room=code, skip_sid=sid)
+    user_id = SID_USER.get(sid)
+    if code and user_id:
+        await sio.emit("chat_message", {**data, "user_id": user_id}, room=code, skip_sid=sid)
 
 
 @sio.event
 async def sync_queue(sid, data):
-    room = _get_host_room(sid, data)
+    room = _get_host_room(sid)
     if not room:
         return
     room["queue"] = data.get("queue", room.get("queue", []))
@@ -134,9 +170,10 @@ async def sync_queue(sid, data):
 
 @sio.event
 async def sync_playback(sid, data):
-    room = _get_host_room(sid, data)
+    room = _get_host_room(sid)
     if not room:
         return
+    user_id = SID_USER.get(sid)
     room["now_playing"] = data.get("now_playing", room.get("now_playing"))
     room["is_playing"] = data.get("is_playing", room.get("is_playing", False))
     room["start_time"] = time.time()
@@ -144,7 +181,7 @@ async def sync_playback(sid, data):
         "playback_synced",
         {
             "code": SID_ROOMS[sid],
-            "user_id": data.get("user_id"),
+            "user_id": user_id,
             "now_playing": room["now_playing"],
             "is_playing": room["is_playing"],
             "elapsed_seconds": 0,

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import socket from "../socket";
+import { getSocket } from "../socket";
 import { request } from "../services/api";
 import { useRoomPolling } from "../hooks/useRoomPolling";
 import { useStageSocket } from "../hooks/useStageSocket";
@@ -30,7 +30,7 @@ export default function SyncStage() {
     userId: user?.id,
   });
   const { connected } = useStageSocket({
-    socket,
+    socket: getSocket(),
     code,
     userId: user?.id,
     setState,
@@ -54,7 +54,7 @@ export default function SyncStage() {
 
   const handleLeave = () => {
     if (showLeaveConfirm) {
-      socket.disconnect();
+      getSocket()?.disconnect();
       navigate("/nexus");
     } else {
       setShowLeaveConfirm(true);
@@ -73,7 +73,7 @@ export default function SyncStage() {
         return res.json();
       })
       .then((data) => {
-        socket.emit("sync_queue", {
+        getSocket()?.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
@@ -95,7 +95,7 @@ export default function SyncStage() {
         return res.json();
       })
       .then((data) => {
-        socket.emit("sync_queue", {
+        getSocket()?.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
@@ -137,7 +137,7 @@ export default function SyncStage() {
             code={code}
             isHost={isHost}
             user={user}
-            socket={socket}
+            socket={getSocket()}
             state={state}
             listenerCount={listenerCount}
             onListenerChange={setListenerCount}
@@ -152,7 +152,7 @@ export default function SyncStage() {
             isHost={isHost}
             state={state}
             user={user}
-            socket={socket}
+            socket={getSocket()}
             userId={user?.id}
             listenerCount={listenerCount}
             onListenerChange={setListenerCount}

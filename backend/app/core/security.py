@@ -27,6 +27,7 @@ __all__ = [
     "create_refresh_token",
     "validate_refresh_token",
     "rotate_refresh_token",
+    "decode_access_token",
 ]
 
 
@@ -132,3 +133,14 @@ async def rotate_refresh_token(
     db.add(new_session)
     await db.commit()
     return new_token
+
+
+def decode_access_token(token: str) -> dict:
+    """Decode and validate access token. Returns payload dict or raises InvalidTokenError."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise TokenExpiredError("Access token expired")
+    except jwt.JWTError:
+        raise InvalidTokenError("Invalid access token")

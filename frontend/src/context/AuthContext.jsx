@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
+import { initSocket, disconnectSocket } from "../socket";
 
 const AuthContext = createContext(null);
 
@@ -11,6 +12,14 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
+
+  useEffect(() => {
+    if (token) {
+      initSocket(token);
+    } else {
+      disconnectSocket();
+    }
+  }, [token]);
 
   const login = (t, u) => {
     setToken(t);
