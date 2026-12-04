@@ -5,6 +5,7 @@ from logging.config import fileConfig
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
+from sqlalchemy.pool import NullPool
 
 from app.database.connection import Base, connect_with_retry, normalize_database_url
 import app.models.user  # noqa: F401
@@ -45,13 +46,19 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     url = config.get_main_option("sqlalchemy.url")
     url, connect_args = normalize_database_url(url)
-
-    connectable = create_async_engine(url, poolclass=None, connect_args=connect_args)
+    connectable = create_async_engine(
+        url,
+        poolclass=NullPool,
+        connect_args=connect_args,
+    )
 
     async def run_async_migrations():
         connection = await connect_with_retry(connectable)
-        async with connection:
+        try:
             await connection.run_sync(do_run_migrations)
+        finally:
+            await connection.close()
+            await connectable.dispose()
 
     def do_run_migrations(sync_connection):
         context.configure(connection=sync_connection, target_metadata=target_metadata)

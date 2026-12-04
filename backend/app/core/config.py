@@ -16,9 +16,9 @@ REFRESH_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 COOKIE_SAMESITE = "none" if COOKIE_SECURE else "lax"
 
+_DEFAULT_CORS_ORIGINS = "https://aura-opal-pi.vercel.app,http://localhost:5173"
 CORS_ORIGINS = [
-    o.strip() for o in os.getenv(
-        "CORS_ORIGINS",
-        "https://aura-opal-pi.vercel.app,http://localhost:5173",
-    ).split(",")
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", _DEFAULT_CORS_ORIGINS).split(",")
+    if origin.strip()
 ]

@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes import auth, room, music
 from app.socket.events import sio
 from app.store import ROOMS
+from app.core.config import CORS_ORIGINS
+
 
 
 @asynccontextmanager
@@ -30,7 +32,7 @@ fastapi_app = FastAPI(lifespan=lifespan)
 
 fastapi_app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://aura-opal-pi.vercel.app", "http://localhost:5173"],
+    allow_origins=CORS_ORIGINS,
     allow_origin_regex=r"https://aura-.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
