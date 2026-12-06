@@ -2,7 +2,7 @@ import logging
 import time
 import socketio
 from socketio.exceptions import ConnectionRefusedError
-from app.store import ROOMS
+from app.store import get_room as _get_room, save_room as _save_room
 from app.database.connection import async_session
 from app.models.user import User
 from app.core.config import CORS_ORIGINS
@@ -24,10 +24,10 @@ async def _emit_listener_count(code: str) -> None:
     await sio.emit("listener_count", {"count": count}, room=code)
 
 
-def _get_host_room(sid: str) -> dict | None:
+async def _get_host_room(sid: str) -> dict | None:
     code = SID_ROOMS.get(sid)
     user_id = SID_USER.get(sid)
-    room = ROOMS.get(code) if code else None
+    room = await _get_room(code) if code else None
     if not room or user_id != room.get("host_id"):
         return None
     return room
@@ -110,8 +110,10 @@ async def join_room(sid, data):
     SID_ROOMS[sid] = code
     ROOM_SIDS.setdefault(code, set()).add(sid)
 
-    if code in ROOMS:
-        ROOMS[code]["last_accessed"] = time.time()
+    room = await _get_room(code)
+    if room is not None:
+        room["last_accessed"] = time.time()
+        await _save_room(code, room)
 
     # Look up username for the joined system message
     username = "Someone"
@@ -132,8 +134,7 @@ async def join_room(sid, data):
     await _emit_listener_count(code)
 
     # Send current playback state to the new joiner so they sync immediately
-    if code in ROOMS and ROOMS[code].get("now_playing") is not None:
-        room = ROOMS[code]
+    if room is not None and room.get("now_playing") is not None:
         elapsed = max(0, time.time() - room["start_time"])
         await sio.emit(
             "playback_synced",
@@ -158,7 +159,7 @@ async def chat_message(sid, data):
 
 @sio.event
 async def sync_queue(sid, data):
-    room = _get_host_room(sid)
+    room = await _get_host_room(sid)
     if not room:
         return
     room["queue"] = data.get("queue", room.get("queue", []))
@@ -175,6 +176,7 @@ async def sync_queue(sid, data):
         room["is_playing"] = False if explicit is False else True
     else:
         room["is_playing"] = False
+    await _save_room(SID_ROOMS[sid], room)
     await sio.emit(
         "queue_synced",
         {
@@ -189,13 +191,14 @@ async def sync_queue(sid, data):
 
 @sio.event
 async def sync_playback(sid, data):
-    room = _get_host_room(sid)
+    room = await _get_host_room(sid)
     if not room:
         return
     user_id = SID_USER.get(sid)
     room["now_playing"] = data.get("now_playing", room.get("now_playing"))
     room["is_playing"] = data.get("is_playing", room.get("is_playing", False))
     room["start_time"] = time.time()
+    await _save_room(SID_ROOMS[sid], room)
     await sio.emit(
         "playback_synced",
         {

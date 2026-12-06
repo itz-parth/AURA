@@ -1,14 +1,18 @@
 import time
 from fastapi import APIRouter, Body, Depends, HTTPException
 from app.core.deps import get_current_user
-from app.store import ROOMS, generate_code, new_room
+from app.store import (
+    generate_code,
+    new_room,
+    get_room as _get_room,
+    save_room as _save_room,
+    save_room_if_not_exists as _save_room_if_not_exists,
+)
 
 router = APIRouter()
 
 
 def _duration_to_seconds(value) -> int:
-    """Normalize a track duration to seconds (int). Accepts ints, floats, or
-    'MM:SS' / 'HH:MM:SS' strings. Returns 0 for anything invalid."""
     if value is None:
         return 0
     if isinstance(value, (int, float)):
@@ -39,30 +43,31 @@ async def create_room(
     payload: dict | None = Body(default=None),
     current_user=Depends(get_current_user),
 ):
-    code = generate_code()
-    while code in ROOMS:
-        code = generate_code()
     name = payload.get("name", "Frequency") if isinstance(payload, dict) else "Frequency"
-    ROOMS[code] = new_room(current_user.id, name=name)
-    return {"code": code, "room": ROOMS[code]}
+    room = new_room(current_user.id, name=name)
+    while True:
+        code = generate_code()
+        if await _save_room_if_not_exists(code, room):
+            break
+    return {"code": code, "room": room}
 
 
 @router.get("/{code}")
 async def get_room(code: str):
-    if code not in ROOMS:
+    room = await _get_room(code)
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
-    return {"code": code, "room": ROOMS[code]}
+    return {"code": code, "room": room}
 
 
 @router.get("/{code}/state")
 async def get_room_state(code: str):
-    if code not in ROOMS:
+    room = await _get_room(code)
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    room = ROOMS[code]
     room["last_accessed"] = time.time()
 
-    # Lazy evaluation: advance now_playing through the queue as time passes
     while room["now_playing"] is not None:
         duration = _duration_to_seconds(room["now_playing"].get("duration", 0))
         elapsed = time.time() - room["start_time"]
@@ -79,6 +84,8 @@ async def get_room_state(code: str):
         room["now_playing"] = room["queue"].pop(0)
         room["start_time"] = time.time()
 
+    await _save_room(code, room)
+
     elapsed = time.time() - room["start_time"] if room["now_playing"] else 0
 
     return {
@@ -91,10 +98,10 @@ async def get_room_state(code: str):
 
 @router.post("/{code}/queue")
 async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_user)):
-    if code not in ROOMS:
+    room = await _get_room(code)
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    room = ROOMS[code]
     if str(current_user.id) != room["host_id"]:
         raise HTTPException(status_code=403, detail="Only host can control the queue")
     room["last_accessed"] = time.time()
@@ -105,15 +112,17 @@ async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_
         room["start_time"] = time.time()
         room["is_playing"] = True
 
+    await _save_room(code, room)
+
     return {"now_playing": room["now_playing"], "queue": room["queue"], "is_playing": room.get("is_playing", False)}
 
 
 @router.post("/{code}/next")
 async def next_track(code: str, current_user=Depends(get_current_user)):
-    if code not in ROOMS:
+    room = await _get_room(code)
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    room = ROOMS[code]
     if str(current_user.id) != room["host_id"]:
         raise HTTPException(status_code=403, detail="Only host can control the queue")
     room["last_accessed"] = time.time()
@@ -125,5 +134,7 @@ async def next_track(code: str, current_user=Depends(get_current_user)):
     else:
         room["now_playing"] = None
         room["is_playing"] = False
+
+    await _save_room(code, room)
 
     return {"now_playing": room["now_playing"], "queue": room["queue"], "is_playing": room.get("is_playing", False)}

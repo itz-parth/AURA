@@ -8,9 +8,12 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql+asyncpg://postgres:postgres@localhost:5432/aura",
 )
+REDIS_URL = os.getenv(
+    "REDIS_URL"
+)
 SECRET_KEY = os.getenv("SECRET_KEY", "change-me-in-production")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
+ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30
 
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"

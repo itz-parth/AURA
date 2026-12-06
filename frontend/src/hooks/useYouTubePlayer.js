@@ -99,12 +99,25 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
       if (document.hidden) {
         stopProgressTimer();
       } else if (isPlaying && localPlayerRef.current) {
+        if (isHost && elapsedSeconds != null) {
+          const p = localPlayerRef.current;
+          try {
+            const currentTime = p.getCurrentTime();
+            const target = elapsedSeconds || 0;
+            if (Math.abs(currentTime - target) > 0.5) {
+              p.seekTo(target, true);
+            }
+          } catch (err) {
+            console.error("YouTube seek on visibility restore failed:", err);
+          }
+          setProgress(target);
+        }
         startProgressTimer();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [isPlaying]);
+  }, [isPlaying, isHost, elapsedSeconds]);
 
   // Reset progress whenever the active video changes or playback clears
   useEffect(() => {
