@@ -41,7 +41,7 @@ async def get_room(code: str):
 
 
 async def save_room(code: str, room: dict):
-    await redis_retry(
+    return await redis_retry(
         redis_client.set,
         _room_key(code),
         json.dumps(room),

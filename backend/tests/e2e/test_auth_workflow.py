@@ -61,14 +61,21 @@ async def test_refresh_token_rotation_workflow(async_client, db_session):
     )
     assert login_resp.status_code == 200
 
-    cookies = login_resp.cookies
-    assert "refresh_token" in cookies
+    old_refresh = login_resp.cookies["refresh_token"]
 
     refresh_resp = await async_client.post(
         "/auth/refresh",
-        cookies=cookies,
+        cookies={"refresh_token": old_refresh},
     )
     assert refresh_resp.status_code == 200, refresh_resp.text
-    refresh_body = refresh_resp.json()
-    assert refresh_body["access_token"] is not None
-    assert refresh_body["access_token"] != login_resp.json()["access_token"]
+
+    new_refresh = refresh_resp.cookies.get("refresh_token")
+    assert new_refresh is not None
+    assert new_refresh != old_refresh
+    assert refresh_resp.json()["access_token"] is not None
+
+    replay = await async_client.post(
+        "/auth/refresh",
+        cookies={"refresh_token": old_refresh},
+    )
+    assert replay.status_code == 401

@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from app.main import fastapi_app
 
@@ -24,9 +25,10 @@ def test_music_search_endpoint_exists():
     assert response.status_code in (400, 422)
 
 
-def test_health_endpoint_answers_get_and_head():
-    response = client.get("/")
+@pytest.mark.asyncio
+async def test_health_endpoint_answers_get_and_head(async_client):
+    response = await async_client.get("/")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
-    assert client.head("/").status_code == 200
+    assert (await async_client.head("/")).status_code == 200

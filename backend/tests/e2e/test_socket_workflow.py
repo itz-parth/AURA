@@ -1,21 +1,34 @@
+import uuid
+
 import pytest
 from socketio.exceptions import ConnectionRefusedError
 
 from app.socket.events import connect, join_room
-from app.core.security import create_access_token
+from app.core.security import create_access_token, get_password_hash
+from app.models.user import User
 from app.store import new_room, save_room_if_not_exists
 
 
-class _FakeSidEnv:
-    def __init__(self, auth: dict | None = None):
-        self.auth = auth
+async def _create_user(db_session, prefix: str) -> str:
+    suffix = uuid.uuid4().hex[:8]
+    email = f"{prefix}-{suffix}@example.com"
+    db_session.add(
+        User(
+            username=f"{prefix}_{suffix}",
+            email=email,
+            hashed_password=get_password_hash("Str0ng!Pass123"),
+        )
+    )
+    await db_session.commit()
+    return email
 
 
 @pytest.mark.asyncio
 async def test_socket_connect_with_valid_jwt(db_session):
     from app.socket.events import SID_USER
 
-    token = create_access_token(data={"sub": "socket@example.com"})
+    email = await _create_user(db_session, "socket")
+    token = create_access_token(data={"sub": email})
     sid = "socket-sid-1"
 
     await connect(sid, {}, {"token": token})
@@ -39,10 +52,19 @@ async def test_socket_connect_with_invalid_token_is_rejected():
 
 
 @pytest.mark.asyncio
-async def test_socket_join_room_workflow(db_session):
+async def test_socket_join_room_workflow(db_session, monkeypatch):
+    from app.socket import events
     from app.socket.events import SID_USER, SID_ROOMS, ROOM_SIDS
 
-    token = create_access_token(data={"sub": "joinroom@example.com"})
+    async def _noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(events.sio, "enter_room", _noop)
+    monkeypatch.setattr(events.sio, "leave_room", _noop)
+    monkeypatch.setattr(events.sio, "emit", _noop)
+
+    email = await _create_user(db_session, "joinroom")
+    token = create_access_token(data={"sub": email})
     sid = "socket-sid-join"
     room_code = "123456"
 
