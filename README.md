@@ -32,26 +32,26 @@ AURA pairs a **Nexus** lobby for creating and joining 6-digit room frequencies w
 - **Host-Authoritative Playback Sync:** The room host controls play/pause, seeking, and queue progression via `react-youtube`; guests automatically mirror the host and sync to the current elapsed timestamp upon joining.
 - **Shared Queue & Music Search:** Search tracks via `/music/search` (powered by `ytmusicapi`) and queue them with automatic track progression.
 - **Real-Time Chat & Presence:** Live room chat and real-time `listener_count` updates over Socket.IO.
-- **Automatic Room Eviction:** In-memory rooms are cleaned up automatically by a background task after 5 minutes of inactivity.
+- **Automatic Room Eviction:** Room state stored in Redis with automatic TTL-based expiration (5 minutes of inactivity).
 
 ---
 
 ## Architecture
 
-A single `socketio.ASGIApp` wraps the FastAPI application so REST endpoints and WebSocket connections share one port (`:8000`). Persistent user accounts and refresh sessions live in PostgreSQL, while active room state (`ROOMS`, `SID_ROOMS`, `ROOM_SIDS`) lives in memory for low-latency broadcast.
+A single `socketio.ASGIApp` wraps the FastAPI application so REST endpoints and WebSocket connections share one port (`:8000`). Persistent user accounts and refresh sessions live in PostgreSQL, while active room state lives in **Redis** for horizontal scalability and low-latency broadcast across workers.
 
 ```mermaid
 flowchart LR
     Client["React 19 Frontend\n(Vite + Socket.IO + react-youtube)"]
     ASGI["ASGI Server (:8000)\nsocketio.ASGIApp -> FastAPI"]
     PG[("PostgreSQL\nusers & sessions")]
-    Mem["In-Memory Store\nROOMS, SID_ROOMS, ROOM_SIDS"]
+    Redis[("Redis\nroom state, pub/sub")]
     YTM["YouTube Music\n(ytmusicapi)"]
 
     Client -- "REST (JWT + Refresh Cookie)" --> ASGI
     Client <-- "Socket.IO (Sync & Chat)" --> ASGI
     ASGI --> PG
-    ASGI --> Mem
+    ASGI --> Redis
     ASGI --> YTM
 ```
 
@@ -62,7 +62,7 @@ flowchart LR
 | Layer | Technologies |
 |-------|-------------|
 | **Backend** | FastAPI, Uvicorn, Python-SocketIO (ASGI), SQLAlchemy (async), Alembic |
-| **Database** | PostgreSQL (`asyncpg`) |
+| **Database** | PostgreSQL (`asyncpg`), Redis (`redis-py`) |
 | **Auth & Security** | `python-jose` (HS256 JWT), `bcrypt`, HTTP-only refresh cookies |
 | **Music Search** | `ytmusicapi` |
 | **Frontend** | React 19, Vite 8, React Router 7, Tailwind CSS v4, Framer Motion, Lucide React |
@@ -78,6 +78,7 @@ flowchart LR
 - **Python** 3.11+
 - **Node.js** 20+ and **npm**
 - **PostgreSQL** instance running locally or remotely
+- **Redis** instance running locally or remotely
 
 ### Backend Setup
 
@@ -114,6 +115,7 @@ The Vite development server will start at `http://localhost:5173` and connect to
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string. Percent-encoded passwords are supported, and TLS is enabled automatically for any non-local host |
+| `REDIS_URL` | No | `redis://localhost:6379/0` | Redis connection string for room state & pub/sub |
 | `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs — set a strong random value in production |
 | `COOKIE_SECURE` | No | `false` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none` |
 | `CORS_ORIGINS` | No | `https://aura-opal-pi.vercel.app,http://localhost:5173` | Comma-separated list of origins allowed by both the REST API and Socket.IO |
@@ -133,7 +135,7 @@ The Vite development server will start at `http://localhost:5173` and connect to
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/` | Public | Health check used by the platform's uptime probes |
+| `GET` | `/health` | Public | Health check used by the platform's uptime probes |
 | `POST` | `/auth/register` | Public | Register a new user account |
 | `POST` | `/auth/login` | Public | Authenticate user, return access token, and set `refresh_token` cookie |
 | `POST` | `/auth/refresh` | Cookie | Rotate refresh token and issue a new JWT access token |
@@ -154,12 +156,14 @@ The Vite development server will start at `http://localhost:5173` and connect to
 | `sync_queue` | Client → Server → Room | Host only | Updates `queue` and `now_playing`; emits `queue_synced` |
 | `disconnect` | Client → Server | None | Removes `sid` tracking and emits updated `listener_count` |
 
+---
+
 ## Deployment
 
 ### Backend (Render)
 
 The schema is owned by Alembic, so migrations must run **before** the server starts. A
-`GET /` health endpoint is exposed for the platform's uptime probes.
+`GET /health` endpoint is exposed for the platform's uptime probes.
 
 | Setting | Value |
 |---------|-------|
@@ -176,12 +180,14 @@ Required environment variables:
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | PostgreSQL connection string for the same database the app uses |
+| `REDIS_URL` | Redis connection string (e.g., `redis://:password@host:6379/0`) |
 | `SECRET_KEY` | JWT signing secret — generate a strong random value |
 | `COOKIE_SECURE` | `true` in production so the refresh cookie is sent over HTTPS |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend origins |
 
-Keep `WEB_CONCURRENCY=1`: active rooms (`ROOMS`, `SID_ROOMS`) live in process memory,
-so a second worker would serve a different view of the same room.
+**Horizontal scaling is now supported**: room state lives in Redis, so multiple workers
+can run behind a load balancer. For Socket.IO multi-worker support, add the Redis
+adapter (see `socketio.AsyncRedisManager`).
 
 ### Frontend (Vercel)
 
@@ -224,7 +230,8 @@ AURA/
 │   │   │   ├── deps.py           # Auth dependencies & refresh cookie helpers
 │   │   │   └── security.py       # Password hashing, JWT & refresh token rotation
 │   │   ├── database/
-│   │   │   └── connection.py     # Async SQLAlchemy engine & session factory
+│   │   │   ├── connection.py     # Async SQLAlchemy engine & session factory
+│   │   │   └── redis.py          # Async Redis client & retry helper
 │   │   ├── models/
 │   │   │   ├── session.py        # Refresh session model
 │   │   │   └── user.py           # User account model
@@ -237,7 +244,7 @@ AURA/
 │   │   ├── socket/
 │   │   │   └── events.py         # Socket.IO event handlers
 │   │   ├── main.py               # FastAPI + Socket.IO ASGI entrypoint & cleanup loop
-│   │   └── store.py              # In-memory ROOMS store
+│   │   └── store.py              # Redis-backed room store
 │   ├── tests/                    # Backend unit & API tests
 │   └── requirements.txt
 └── frontend/
