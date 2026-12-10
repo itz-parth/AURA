@@ -22,3 +22,24 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  test:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aura:aura@postgres:5432/aura_test?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: test-secret-key-do-not-use-in-production
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:5173
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "python -m alembic downgrade base &&
+             python -m alembic upgrade head &&
+             python -m pytest -q"

@@ -204,6 +204,10 @@ Vite inlines these at build time, so the deployment must be rebuilt after they c
 
 **Backend (Pytest)**
 ```bash
+# Fully containerized — starts PostgreSQL and Redis, resets the test schema
+docker compose -f docker-compose.test.yml --profile test run --rm test
+
+# Or run directly on the host against the Docker services
 cd backend
 pytest
 ```

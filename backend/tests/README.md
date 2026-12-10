@@ -34,25 +34,41 @@ tests/
 
 ## Running locally
 
+### Fully containerized (recommended)
+
+From the repo root:
+
+```bash
+docker compose -f docker-compose.test.yml --profile test run --rm test
+```
+
+This starts PostgreSQL and Redis, builds the backend image, resets the test schema,
+and runs the full suite inside the container.
+
+### On the host against Docker services
+
 ```bash
 # Start test services
-docker-compose -f ../docker-compose.test.yml up -d
+docker compose -f docker-compose.test.yml up -d
 
-# Export test env
-set -a && source ../.env.test && set +a
+# PowerShell — set the test environment explicitly
+$env:DATABASE_URL = "postgresql+asyncpg://aura:aura@localhost:5433/aura_test"
+$env:REDIS_URL = "redis://localhost:6380/0"
+$env:SECRET_KEY = "test-secret-key-do-not-use-in-production"
+$env:COOKIE_SECURE = "false"
+$env:CORS_ORIGINS = "http://localhost:5173"
 
-# Run all tests
 cd backend
-pytest
+python -m alembic upgrade head
+python -m pytest
+```
 
-# Run only unit tests (no external services)
-pytest tests/unit
+Run individual suites:
 
-# Run only integration tests
-pytest tests/integration
-
-# Run only E2E tests
-pytest tests/e2e
+```bash
+python -m pytest tests/unit        # no external services
+python -m pytest tests/integration
+python -m pytest tests/e2e
 ```
 
 ## CI/CD
@@ -60,8 +76,7 @@ pytest tests/e2e
 A CI job should:
 
 1. Start PostgreSQL and Redis service containers (see `docker-compose.test.yml`).
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run migrations: `alembic upgrade head`
-4. Run tests: `pytest`
+2. Build the backend test image: `docker compose -f docker-compose.test.yml --profile test build test`
+3. Run the containerized suite: `docker compose -f docker-compose.test.yml --profile test run --rm test`
 
 Markers: none required — `pytest-asyncio` with `asyncio_mode = auto` handles async tests automatically.
