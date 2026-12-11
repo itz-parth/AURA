@@ -68,6 +68,7 @@ flowchart LR
 | **Frontend** | React 19, Vite 8, React Router 7, Tailwind CSS v4, Framer Motion, Lucide React |
 | **Media & Real-Time** | `react-youtube`, `socket.io-client` |
 | **Testing & Linting** | `pytest`, `pytest-asyncio`, `httpx`, Playwright, `oxlint` |
+| **Containerization & CI** | Multi-stage Docker, Docker Compose, GitHub Actions |
 
 ---
 
@@ -75,16 +76,23 @@ flowchart LR
 
 ### Prerequisites
 
-- **Python** 3.11+
+- **Python** 3.11+ (the Docker image ships 3.12)
 - **Node.js** 20+ and **npm**
 - **PostgreSQL** instance running locally or remotely
 - **Redis** instance running locally or remotely
+- **Docker** (optional) — only needed for the containerized test suite or the production image
 
 ### Backend Setup
 
 ```bash
 cd backend
 pip install -r requirements.txt
+```
+
+For running tests or linting locally, install the dev dependencies instead (they include the runtime set):
+
+```bash
+pip install -r requirements-dev.txt
 ```
 
 Create a `.env` file in `backend/` (or the repository root) using the [Environment Variables](#environment-variables) below, then run database migrations and start the server:
@@ -114,10 +122,11 @@ The Vite development server will start at `http://localhost:5173` and connect to
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
+| `ENVIRONMENT` | No | `production` when `RENDER=true`, otherwise `development` | Set to `production` to enable fail-fast checks: strong `SECRET_KEY`, `COOKIE_SECURE=true`, and non-local `DATABASE_URL`/`REDIS_URL`. The app refuses to start if a production check fails |
 | `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string. Percent-encoded passwords are supported, and TLS is enabled automatically for any non-local host |
 | `REDIS_URL` | No | `redis://localhost:6379/0` | Redis connection string for room state & pub/sub |
 | `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs — set a strong random value in production |
-| `COOKIE_SECURE` | No | `false` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none` |
+| `COOKIE_SECURE` | No | `false` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none`. Required in production |
 | `CORS_ORIGINS` | No | `https://aura-opal-pi.vercel.app,http://localhost:5173` | Comma-separated list of origins allowed by both the REST API and Socket.IO |
 
 ### Frontend (`frontend/.env.local`)
@@ -165,6 +174,41 @@ The Vite development server will start at `http://localhost:5173` and connect to
 The schema is owned by Alembic, so migrations must run **before** the server starts. A
 `GET /health` endpoint is exposed for the platform's uptime probes.
 
+#### Option A — Docker (recommended)
+
+Render builds the multi-stage `backend/Dockerfile` and runs the `runtime` stage, which
+contains only the application code and production dependencies. The container entrypoint
+binds Render's `$PORT` and optionally runs migrations:
+
+| Setting | Value |
+|---------|-------|
+| Language | Docker |
+| Root Directory | `backend` (the Docker build context) |
+| Dockerfile Path | `Dockerfile` |
+| Health Check Path | `/health` |
+
+`runtime` is the final stage of `backend/Dockerfile`, so Render builds it by default. Docker
+services can't read files outside their root directory, which is why the root directory must
+be `backend`.
+
+`RUN_MIGRATIONS` (default `true`) runs `alembic upgrade head` before starting Uvicorn. Set
+`RUN_MIGRATIONS=false` if you move migrations to Render's pre-deploy command.
+
+```bash
+# Local smoke test of the production image, using the compose test services
+docker compose -f docker-compose.test.yml up -d postgres redis
+docker build --target runtime -t aura-backend:prod ./backend
+docker run --rm -p 8000:8000 \
+  -e DATABASE_URL="postgresql+asyncpg://aura:aura@host.docker.internal:5433/aura_test?sslmode=disable" \
+  -e REDIS_URL="redis://host.docker.internal:6380/0" \
+  -e SECRET_KEY="local-smoke-test" \
+  aura-backend:prod
+```
+
+The container binds `$PORT` (default `8000`) and runs migrations before starting Uvicorn.
+
+#### Option B — native Python runtime
+
 | Setting | Value |
 |---------|-------|
 | Root Directory | repository root |
@@ -185,6 +229,10 @@ Required environment variables:
 | `COOKIE_SECURE` | `true` in production so the refresh cookie is sent over HTTPS |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend origins |
 
+`ENVIRONMENT` is inferred automatically on Render (`RENDER=true` → `production`). The app
+exits at startup with a clear error if a production safeguard fails — for example a default
+`SECRET_KEY`, `COOKIE_SECURE` not set to `true`, or a localhost database/Redis URL.
+
 **Horizontal scaling is now supported**: room state lives in Redis, so multiple workers
 can run behind a load balancer. For Socket.IO multi-worker support, add the Redis
 adapter (see `socketio.AsyncRedisManager`).
@@ -204,13 +252,18 @@ Vite inlines these at build time, so the deployment must be rebuilt after they c
 
 **Backend (Pytest)**
 ```bash
-# Fully containerized — starts PostgreSQL and Redis, resets the test schema
-docker compose -f docker-compose.test.yml --profile test run --rm test
+# Fully containerized — builds the test stage, starts PostgreSQL and Redis,
+# resets the test schema, and runs the suite
+docker compose -f docker-compose.test.yml --profile test run --rm --build test
 
 # Or run directly on the host against the Docker services
 cd backend
+pip install -r requirements-dev.txt
 pytest
 ```
+
+The containerized suite runs automatically in CI (`.github/workflows/ci.yml`) on every
+push to `main` and on pull requests, alongside a production image build.
 
 **Frontend (Lint, Build & Playwright E2E)**
 ```bash
@@ -226,6 +279,11 @@ npx playwright test
 
 ```text
 AURA/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                # Container tests, image build, frontend lint/build
+├── docs/                         # Docker audit report & deployment plans
+├── docker-compose.test.yml       # Postgres + Redis + containerized test runner
 ├── backend/
 │   ├── alembic/                  # Database migrations (users, sessions)
 │   ├── app/
@@ -250,7 +308,9 @@ AURA/
 │   │   ├── main.py               # FastAPI + Socket.IO ASGI entrypoint & cleanup loop
 │   │   └── store.py              # Redis-backed room store
 │   ├── tests/                    # Backend unit & API tests
-│   └── requirements.txt
+│   ├── Dockerfile                # Multi-stage base/test/runtime image
+│   ├── requirements.txt          # Runtime dependencies
+│   └── requirements-dev.txt      # Test dependencies (pytest, httpx)
 └── frontend/
     ├── public/                   # Static assets & Nexus artwork
     ├── src/

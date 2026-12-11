@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run containerized test suite
+        run: docker compose -f docker-compose.test.yml --profile test run --rm --build test
+
+      - name: Build production image
+        run: docker build --target runtime -t aura-backend:ci ./backend
+
+      - name: Verify image runs as non-root
+        run: |
+          user="$(docker image inspect aura-backend:ci --format '{{.Config.User}}')"
+          test "$user" = "10001:10001" || { echo "Expected USER 10001:10001, got '$user'"; exit 1; }
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

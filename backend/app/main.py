@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes import auth, room, music
 from app.socket.events import sio
 from app.database.redis import close_redis, redis_client
+from app.database.connection import close_db
 from app.core.config import CORS_ORIGINS
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     yield
     await close_redis()
+    await close_db()
 
 fastapi_app = FastAPI(lifespan=lifespan)
 

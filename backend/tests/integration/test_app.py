@@ -32,3 +32,21 @@ async def test_health_endpoint_answers_get_and_head(async_client):
     assert response.json()["status"] == "ok"
 
     assert (await async_client.head("/health")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_health_endpoint_returns_503_when_redis_unavailable(
+    async_client, monkeypatch
+):
+    import app.main as main
+
+    class FailingRedis:
+        async def ping(self):
+            raise main.redis.RedisError("redis unavailable")
+
+    monkeypatch.setattr(main, "redis_client", FailingRedis())
+
+    response = await async_client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "redis unavailable"
