@@ -27,8 +27,8 @@ def test_music_search_endpoint_exists():
 
 @pytest.mark.asyncio
 async def test_health_endpoint_answers_get_and_head(async_client):
-    response = await async_client.get("/")
+    response = await async_client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
-    assert (await async_client.head("/")).status_code == 200
+    assert (await async_client.head("/health")).status_code == 200

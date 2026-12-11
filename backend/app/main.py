@@ -29,7 +29,7 @@ fastapi_app.include_router(room.router, prefix="/rooms")
 fastapi_app.include_router(music.router, prefix="/music")
 
 
-@fastapi_app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+@fastapi_app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 async def health():
     try:
         await redis_client.ping()
