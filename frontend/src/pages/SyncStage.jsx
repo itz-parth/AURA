@@ -38,14 +38,8 @@ export default function SyncStage() {
   });
 
   const handleYouTubeReady = (player) => {
+    // The player hook loads the video with the correct elapsed time.
     playerRef.current = player;
-    if (state && state.now_playing) {
-      const p = playerRef.current;
-      p.loadVideoById(state.now_playing.videoId, state.elapsed_seconds);
-      if (state.is_playing) {
-        p.playVideo();
-      }
-    }
   };
 
   const handleCopyCode = () => {

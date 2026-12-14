@@ -44,29 +44,40 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     }
     if (nowPlaying && localPlayerRef.current) {
       const p = localPlayerRef.current;
+      const target = elapsedSeconds ?? 0;
       try {
         if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
-          p.loadVideoById(nowPlaying.videoId, 0);
-          setProgress(0);
+          p.loadVideoById(nowPlaying.videoId, target);
+        } else if (target > 0) {
+          p.seekTo(target, true);
+        }
+        setProgress(target);
+        if (isPlaying) {
+          p.playVideo();
+        } else {
+          p.pauseVideo();
         }
       } catch (err) {
         console.error("YouTube ready load failed:", err);
       }
     }
-    startProgressTimer();
+    if (isPlaying) {
+      startProgressTimer();
+    } else {
+      stopProgressTimer();
+    }
   };
 
   const onStateChange = (event) => {
     if (!isHost) return;
     const ended = event.data === 0;
     const playing = event.data === 1;
-    const paused = event.data === 2;
     if (ended) {
       stopProgressTimer();
       setProgress(0);
-    } else if (!playing && !paused) {
+    } else if (!playing) {
       stopProgressTimer();
-    } else if (playing) {
+    } else {
       startProgressTimer();
     }
   };
@@ -78,10 +89,20 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
   const startProgressTimer = () => {
     stopProgressTimer();
     progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
+      const player = localPlayerRef.current;
+      let current = null;
+      if (player && typeof player.getCurrentTime === "function") {
+        try {
+          const time = player.getCurrentTime();
+          if (Number.isFinite(time)) current = time;
+        } catch {
+          current = null;
+        }
+      }
+      setProgress((prev) => {
         const dur = trackDurationRef.current;
-        if (dur > 0 && p >= dur) return dur;
-        return p + 1;
+        const next = current == null ? prev + 1 : current;
+        return dur > 0 ? Math.min(next, dur) : next;
       });
     }, 1000);
   };
@@ -98,26 +119,20 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     const onVisibilityChange = () => {
       if (document.hidden) {
         stopProgressTimer();
-      } else if (isPlaying && localPlayerRef.current) {
-        if (isHost && elapsedSeconds != null) {
-          const p = localPlayerRef.current;
-          try {
-            const currentTime = p.getCurrentTime();
-            const target = elapsedSeconds || 0;
-            if (Math.abs(currentTime - target) > 0.5) {
-              p.seekTo(target, true);
-            }
-          } catch (err) {
-            console.error("YouTube seek on visibility restore failed:", err);
-          }
-          setProgress(target);
-        }
-        startProgressTimer();
+        return;
       }
+      if (!isPlaying || !localPlayerRef.current) return;
+      try {
+        const time = localPlayerRef.current.getCurrentTime();
+        if (Number.isFinite(time)) setProgress(time);
+      } catch {
+        // Player may not be ready yet; the next poll will resync it.
+      }
+      startProgressTimer();
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [isPlaying, isHost, elapsedSeconds]);
+  }, [isPlaying]);
 
   // Reset progress whenever the active video changes or playback clears
   useEffect(() => {
@@ -131,7 +146,7 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
 
     if (prevVideoIdRef.current !== videoId) {
       prevVideoIdRef.current = videoId;
-      setProgress(isHost ? 0 : (elapsedSeconds || 0));
+      setProgress(isHost ? 0 : (elapsedSeconds ?? 0));
       if (isPlaying) {
         startProgressTimer();
       } else {
@@ -150,13 +165,17 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     try {
       if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
         isSyncingRef.current = true;
+        const target = elapsedSeconds ?? 0;
         try {
-          p.loadVideoById(nowPlaying.videoId, 0);
-          setProgress(0);
+          p.loadVideoById(nowPlaying.videoId, target);
+          setProgress(target);
           if (isPlaying) {
             p.playVideo();
+            startProgressTimer();
+          } else {
+            p.pauseVideo();
+            stopProgressTimer();
           }
-          startProgressTimer();
         } catch (err) {
           console.error("YouTube loadVideoById failed:", err);
         } finally {
@@ -191,26 +210,27 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
   // Seek to synced elapsed time when it changes (polling / socket sync).
   // Host skips this: the host's local player is the source of truth.
   useEffect(() => {
-    if (isHost) return;
+    if (isHost || !isPlaying) return;
     if (!localPlayerRef.current || !nowPlaying || isSyncingRef.current) return;
     const p = localPlayerRef.current;
     try {
       const currentTime = p.getCurrentTime();
-      const target = elapsedSeconds || 0;
+      const target = elapsedSeconds ?? 0;
       if (Math.abs(currentTime - target) > 0.5) {
         p.seekTo(target, true);
       }
     } catch (err) {
       console.error("YouTube seek failed:", err);
     }
-  }, [elapsedSeconds, nowPlaying, localPlayerRef.current, isHost]);
+  }, [elapsedSeconds, nowPlaying, localPlayerRef.current, isHost, isPlaying]);
 
   // Sync local progress timer to server elapsed time when it changes.
-  // Host skips this: the host's local timer drives progress.
+  // Host skips this: the host's local player drives progress.
   useEffect(() => {
     if (isHost) return;
-    if (elapsedSeconds == null || isSyncingRef.current) return;
-    setProgress(elapsedSeconds);
+    if (elapsedSeconds == null) return;
+    const dur = trackDurationRef.current;
+    setProgress(dur > 0 ? Math.min(elapsedSeconds, dur) : elapsedSeconds);
   }, [elapsedSeconds, isHost]);
 
   useEffect(() => {

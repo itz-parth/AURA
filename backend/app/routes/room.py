@@ -2,8 +2,10 @@ import time
 from fastapi import APIRouter, Body, Depends, HTTPException
 from app.core.deps import get_current_user
 from app.store import (
+    elapsed_seconds,
     generate_code,
     new_room,
+    reset_elapsed,
     get_room as _get_room,
     save_room as _save_room,
     save_room_if_not_exists as _save_room_if_not_exists,
@@ -68,25 +70,29 @@ async def get_room_state(code: str):
 
     room["last_accessed"] = time.time()
 
-    while room["now_playing"] is not None:
+    while room["now_playing"] is not None and room.get("is_playing", False):
         duration = _duration_to_seconds(room["now_playing"].get("duration", 0))
-        elapsed = time.time() - room["start_time"]
+        elapsed = elapsed_seconds(room)
         if duration > 0 and elapsed >= duration:
             if room["queue"]:
                 room["now_playing"] = room["queue"].pop(0)
-                room["start_time"] = time.time()
+                reset_elapsed(room)
+                room["is_playing"] = True
             else:
                 room["now_playing"] = None
+                room["is_playing"] = False
+                reset_elapsed(room)
         else:
             break
 
     if room["now_playing"] is None and room["queue"]:
         room["now_playing"] = room["queue"].pop(0)
-        room["start_time"] = time.time()
+        reset_elapsed(room)
+        room["is_playing"] = True
 
     await _save_room(code, room)
 
-    elapsed = time.time() - room["start_time"] if room["now_playing"] else 0
+    elapsed = elapsed_seconds(room)
 
     return {
         "now_playing": room["now_playing"],
@@ -109,7 +115,7 @@ async def add_to_queue(code: str, track: dict, current_user=Depends(get_current_
 
     if room["now_playing"] is None:
         room["now_playing"] = room["queue"].pop(0)
-        room["start_time"] = time.time()
+        reset_elapsed(room)
         room["is_playing"] = True
 
     await _save_room(code, room)
@@ -129,11 +135,12 @@ async def next_track(code: str, current_user=Depends(get_current_user)):
 
     if room["queue"]:
         room["now_playing"] = room["queue"].pop(0)
-        room["start_time"] = time.time()
+        reset_elapsed(room)
         room["is_playing"] = True
     else:
         room["now_playing"] = None
         room["is_playing"] = False
+        reset_elapsed(room)
 
     await _save_room(code, room)
 

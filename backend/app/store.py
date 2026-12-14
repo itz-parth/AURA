@@ -25,10 +25,34 @@ def new_room(host_id, name="Frequency"):
         "name": clean_name,
         "last_accessed": now,
         "start_time": now,
+        "elapsed_before_pause": 0,
         "queue": [],
         "now_playing": None,
         "is_playing": False,
     }
+
+
+def elapsed_seconds(room: dict, now: float | None = None) -> float:
+    """Return the current playback position, frozen while paused."""
+    if room.get("now_playing") is None:
+        return 0
+    now = time.time() if now is None else now
+    base = max(0, room.get("elapsed_before_pause", 0))
+    if room.get("is_playing", False):
+        return max(0, base + now - room.get("start_time", now))
+    return base
+
+
+def reset_elapsed(room: dict, now: float | None = None) -> None:
+    """Reset the timeline for a new track."""
+    room["start_time"] = time.time() if now is None else now
+    room["elapsed_before_pause"] = 0
+
+
+def set_elapsed(room: dict, elapsed: float, now: float | None = None) -> None:
+    """Seek to a known position and start a fresh playing segment."""
+    room["start_time"] = time.time() if now is None else now
+    room["elapsed_before_pause"] = max(0, elapsed)
 
 
 async def get_room(code: str):

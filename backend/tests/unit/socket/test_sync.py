@@ -60,6 +60,39 @@ async def test_sync_queue_updates_room_and_emits(
 
 
 @pytest.mark.asyncio
+async def test_sync_playback_pause_freezes_elapsed(
+    emitted, monkeypatch, room_factory
+):
+    track = {"videoId": "track-2", "title": "Track 2"}
+    room = room_factory(
+        now_playing=track,
+        start_time=1000.0,
+        elapsed_before_pause=0,
+        is_playing=True,
+    )
+    saved = {}
+
+    async def get_host_room(sid):
+        return room
+
+    async def save_room(code, updated_room):
+        saved["room"] = updated_room
+
+    monkeypatch.setattr(events, "_get_host_room", get_host_room)
+    monkeypatch.setattr(events, "_save_room", save_room)
+    monkeypatch.setattr(events.time, "time", lambda: 1030.0)
+    events.SID_ROOMS["sid-1"] = "123456"
+    events.SID_USER["sid-1"] = "user-1"
+
+    await events.sync_playback("sid-1", {"now_playing": track, "is_playing": False})
+
+    assert saved["room"]["is_playing"] is False
+    assert saved["room"]["elapsed_before_pause"] == 30
+    assert emitted[0]["data"]["elapsed_seconds"] == 30
+    assert emitted[0]["data"]["is_playing"] is False
+
+
+@pytest.mark.asyncio
 async def test_sync_playback_updates_room_and_emits(
     emitted, monkeypatch, room_factory
 ):

@@ -2,7 +2,13 @@ import logging
 import time
 import socketio
 from socketio.exceptions import ConnectionRefusedError
-from app.store import get_room as _get_room, save_room as _save_room
+from app.store import (
+    elapsed_seconds,
+    get_room as _get_room,
+    reset_elapsed,
+    save_room as _save_room,
+    set_elapsed,
+)
 from app.database.connection import async_session
 from app.models.user import User
 from app.core.config import CORS_ORIGINS
@@ -135,7 +141,7 @@ async def join_room(sid, data):
 
     # Send current playback state to the new joiner so they sync immediately
     if room is not None and room.get("now_playing") is not None:
-        elapsed = max(0, time.time() - room["start_time"])
+        elapsed = elapsed_seconds(room)
         await sio.emit(
             "playback_synced",
             {
@@ -162,20 +168,34 @@ async def sync_queue(sid, data):
     room = await _get_host_room(sid)
     if not room:
         return
+    now = time.time()
     room["queue"] = data.get("queue", room.get("queue", []))
     prev_now_playing = room.get("now_playing")
     new_now_playing = data.get("now_playing", prev_now_playing)
-    room["now_playing"] = new_now_playing
-    # Only reset start_time when a new track starts playing
     prev_id = prev_now_playing.get("videoId") if isinstance(prev_now_playing, dict) else None
     new_id = new_now_playing.get("videoId") if isinstance(new_now_playing, dict) else None
-    if new_now_playing is not None and new_id != prev_id:
-        room["start_time"] = time.time()
-    if room["now_playing"] is not None:
+    is_new_track = new_now_playing is not None and (
+        prev_now_playing is None or new_id != prev_id
+    )
+    room["now_playing"] = new_now_playing
+
+    if new_now_playing is None:
+        room["is_playing"] = False
+        reset_elapsed(room, now)
+    elif is_new_track:
+        reset_elapsed(room, now)
         explicit = data.get("is_playing")
         room["is_playing"] = False if explicit is False else True
     else:
-        room["is_playing"] = False
+        explicit = data.get("is_playing")
+        if explicit is not None:
+            if explicit and not room.get("is_playing", False):
+                room["start_time"] = now
+                room["is_playing"] = True
+            elif not explicit and room.get("is_playing", False):
+                room["elapsed_before_pause"] = elapsed_seconds(room, now)
+                room["is_playing"] = False
+
     await _save_room(SID_ROOMS[sid], room)
     await sio.emit(
         "queue_synced",
@@ -183,7 +203,7 @@ async def sync_queue(sid, data):
             "queue": room["queue"],
             "now_playing": room["now_playing"],
             "is_playing": room["is_playing"],
-            "elapsed_seconds": max(0, time.time() - room["start_time"]),
+            "elapsed_seconds": elapsed_seconds(room),
         },
         room=SID_ROOMS[sid],
     )
@@ -194,10 +214,35 @@ async def sync_playback(sid, data):
     room = await _get_host_room(sid)
     if not room:
         return
+    now = time.time()
     user_id = SID_USER.get(sid)
-    room["now_playing"] = data.get("now_playing", room.get("now_playing"))
-    room["is_playing"] = data.get("is_playing", room.get("is_playing", False))
-    room["start_time"] = time.time()
+    prev_now_playing = room.get("now_playing")
+    new_now_playing = data.get("now_playing", prev_now_playing)
+    prev_id = prev_now_playing.get("videoId") if isinstance(prev_now_playing, dict) else None
+    new_id = new_now_playing.get("videoId") if isinstance(new_now_playing, dict) else None
+    is_new_track = new_now_playing is not None and (
+        prev_now_playing is None or new_id != prev_id
+    )
+    room["now_playing"] = new_now_playing
+    playing = bool(data.get("is_playing", room.get("is_playing", False)))
+    provided_elapsed = data.get("elapsed_seconds")
+
+    if new_now_playing is None:
+        room["is_playing"] = False
+        reset_elapsed(room, now)
+    elif is_new_track:
+        set_elapsed(room, provided_elapsed if provided_elapsed is not None else 0, now)
+        room["is_playing"] = playing
+    elif provided_elapsed is not None:
+        set_elapsed(room, provided_elapsed, now)
+        room["is_playing"] = playing
+    else:
+        if playing and not room.get("is_playing", False):
+            room["start_time"] = now
+        elif not playing and room.get("is_playing", False):
+            room["elapsed_before_pause"] = elapsed_seconds(room, now)
+        room["is_playing"] = playing
+
     await _save_room(SID_ROOMS[sid], room)
     await sio.emit(
         "playback_synced",
@@ -206,7 +251,7 @@ async def sync_playback(sid, data):
             "user_id": user_id,
             "now_playing": room["now_playing"],
             "is_playing": room["is_playing"],
-            "elapsed_seconds": 0,
+            "elapsed_seconds": elapsed_seconds(room),
         },
         room=SID_ROOMS[sid],
     )

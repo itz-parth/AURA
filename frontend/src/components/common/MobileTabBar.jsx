@@ -40,7 +40,7 @@ export default function MobileTabBar({
             nowPlaying={state?.now_playing || null}
             onReady={onReady}
             playerRef={playerRef}
-            isPlaying={Boolean(state?.now_playing)}
+            isPlaying={Boolean(state?.is_playing)}
             elapsedSeconds={state?.elapsed_seconds || 0}
             onNext={onNext}
           />
