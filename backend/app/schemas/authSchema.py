@@ -28,3 +28,6 @@ class LoginResponse(SignupResponse):
 class RefreshResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    id: str | None = None
+    username: str | None = None
+    email: str | None = None

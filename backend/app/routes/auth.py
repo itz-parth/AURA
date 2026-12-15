@@ -147,7 +147,12 @@ async def refresh_token(request: Request, response: Response):
         )
         set_refresh_cookie(response, new_refresh)
         new_access = create_access_token(data={"sub": user.email})
-        return RefreshResponse(access_token=new_access)
+        return RefreshResponse(
+            access_token=new_access,
+            id=str(user.id),
+            username=user.username,
+            email=user.email,
+        )
 
 
 @router.post("/logout")

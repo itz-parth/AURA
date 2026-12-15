@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.authSchema import LoginRequest, SignupRequest
+from app.schemas.authSchema import LoginRequest, RefreshResponse, SignupRequest
 
 
 def test_signup_request_valid():
@@ -59,3 +59,22 @@ def test_signup_request_length_bounds():
 def test_login_request_password_max_length():
     with pytest.raises(ValidationError):
         LoginRequest(email="alice@example.com", password="a" * 73)
+
+
+def test_refresh_response_defaults_and_user_info():
+    minimal = RefreshResponse(access_token="tok")
+    assert minimal.access_token == "tok"
+    assert minimal.token_type == "bearer"
+    assert minimal.id is None
+    assert minimal.username is None
+    assert minimal.email is None
+
+    full = RefreshResponse(
+        access_token="tok",
+        id="user-1",
+        username="alice",
+        email="alice@example.com",
+    )
+    assert full.id == "user-1"
+    assert full.username == "alice"
+    assert full.email == "alice@example.com"
