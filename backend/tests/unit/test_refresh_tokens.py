@@ -47,3 +47,13 @@ async def test_rotate_refresh_token_revokes_old_session():
         new_token.encode("utf-8")
     ).hexdigest()
     assert new_session.hashed_token != old_session.hashed_token
+
+
+@pytest.mark.asyncio
+async def test_create_refresh_token_truncates_user_agent():
+    db = FakeDb()
+    long_ua = "x" * 1000
+
+    await create_refresh_token(db, user_id="user-1", user_agent=long_ua)
+
+    assert len(db.added[0].user_agent) == 512

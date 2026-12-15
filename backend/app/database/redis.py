@@ -4,7 +4,12 @@ import redis.asyncio as redis
 from app.core.config import REDIS_URL
 
 
-redis_client = redis.from_url(REDIS_URL, decode_responses=True)
+redis_client = redis.from_url(
+    REDIS_URL,
+    decode_responses=True,
+    socket_timeout=5.0,
+    socket_connect_timeout=5.0,
+)
 
 RETRY_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 0.5

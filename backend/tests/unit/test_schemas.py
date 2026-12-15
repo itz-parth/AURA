@@ -45,3 +45,17 @@ def test_login_request_invalid_email():
 def test_login_request_missing_password():
     with pytest.raises(ValidationError):
         LoginRequest(email="alice@example.com")
+
+
+def test_signup_request_length_bounds():
+    with pytest.raises(ValidationError):
+        SignupRequest(username="a" * 51, email="alice@example.com", password="Str0ng!Pass")
+    with pytest.raises(ValidationError):
+        SignupRequest(username="alice", email="alice@example.com", password="short")
+    with pytest.raises(ValidationError):
+        SignupRequest(username="alice", email="alice@example.com", password="a" * 73)
+
+
+def test_login_request_password_max_length():
+    with pytest.raises(ValidationError):
+        LoginRequest(email="alice@example.com", password="a" * 73)

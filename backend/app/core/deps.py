@@ -29,7 +29,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
         raise credentials_exception
     async with async_session() as session:
         user = await session.scalar(select(User).where(User.email == email))
-        if user is None:
+        if user is None or not user.is_active:
             raise credentials_exception
         return user
 

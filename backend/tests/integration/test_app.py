@@ -50,3 +50,10 @@ async def test_health_endpoint_returns_503_when_redis_unavailable(
 
     assert response.status_code == 503
     assert response.json()["detail"] == "redis unavailable"
+
+
+def test_security_headers_present_on_response():
+    response = client.post("/auth/login", json={})
+    assert response.headers.get("x-content-type-options") == "nosniff"
+    assert response.headers.get("x-frame-options") == "DENY"
+    assert response.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
