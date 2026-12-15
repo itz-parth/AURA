@@ -1,5 +1,4 @@
-import asyncio
-from typing import AsyncGenerator, Generator
+from typing import AsyncGenerator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,13 +8,6 @@ from httpx._transports.asgi import ASGITransport
 from app.main import fastapi_app
 from app.database.connection import async_session, engine
 from app.database.redis import redis_client
-
-
-@pytest.fixture(scope="session")
-def event_loop() -> Generator[asyncio.AbstractEventLoop, None, None]:
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture
