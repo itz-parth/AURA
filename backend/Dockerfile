@@ -31,7 +31,8 @@ COPY app ./app
 
 RUN groupadd --gid 10001 app \
  && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin app \
- && chown -R app:app /app
+ && chown -R root:root /app \
+ && chmod -R u=rwX,go=rX /app
 USER 10001:10001
 
 EXPOSE 8000
@@ -42,4 +43,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 
 # Render injects PORT (default 10000). Set RUN_MIGRATIONS=false when migrations
 # are handled by Render's pre-deploy command instead.
-CMD ["sh", "-c", "set -e; if [ \"${RUN_MIGRATIONS:-true}\" = \"true\" ]; then python -m alembic upgrade head; fi; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "set -e; if [ \"${RUN_MIGRATIONS:-true}\" = \"true\" ]; then python -m alembic upgrade head; fi; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]

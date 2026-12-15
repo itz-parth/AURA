@@ -1,7 +1,8 @@
-# Environment (root-level)
+# Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.test
 
 # OS
 *.log
