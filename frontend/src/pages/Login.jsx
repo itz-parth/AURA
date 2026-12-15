@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -21,6 +22,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const registered = Boolean(location.state?.registered);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -38,7 +41,10 @@ export default function Login() {
         username: data.username,
         email: data.email,
       });
-      navigate("/nexus");
+      const redirectTo = location.state?.from
+        ? `${location.state.from.pathname}${location.state.from.search || ""}`
+        : "/nexus";
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message || "We couldn't tune you in. Please try again.");
     } finally {
@@ -59,6 +65,16 @@ export default function Login() {
           Your rooms, your queue, your people — right where you left them.
         </p>
       </div>
+
+      {registered && !error && (
+        <div
+          className="flex items-start gap-2 p-3 mb-4 rounded-xl border border-emerald-400/25 bg-emerald-500/10 text-emerald-200 text-xs"
+          role="status"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+          <span>Account created! Sign in to tune in.</span>
+        </div>
+      )}
 
       {error && (
         <div

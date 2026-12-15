@@ -38,7 +38,7 @@ const PULSE = [
 
 export default function Nexus() {
   const navigate = useNavigate();
-  const { token, user, refreshAccessToken, logout } = useAuth();
+  const { token, user, logout } = useAuth();
 
   const [mode, setMode] = useState("create");
   const [roomName, setRoomName] = useState("");
@@ -63,21 +63,11 @@ export default function Nexus() {
       }
       setLoading(true);
       try {
-        let res = await request("/rooms/", {
+        const res = await request("/rooms/", {
           method: "POST",
           body: { name: roomName.trim() },
           token,
         });
-        if (res.status === 401) {
-          const nextToken = await refreshAccessToken();
-          if (nextToken) {
-            res = await request("/rooms/", {
-              method: "POST",
-              body: { name: roomName.trim() },
-              token: nextToken,
-            });
-          }
-        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to create room");
         navigate(`/stage/${data.code}`);
