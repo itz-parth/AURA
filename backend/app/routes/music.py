@@ -5,8 +5,10 @@ import urllib.error
 import urllib.request
 from urllib.parse import parse_qs, urlparse
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from ytmusicapi import YTMusic
+
+from app.core.deps import get_current_user
 
 ytmusic = YTMusic()
 
@@ -130,7 +132,10 @@ def _resolve_video(video_id: str) -> dict:
 
 
 @router.get("/search")
-async def search_music(q: str = Query(..., min_length=1)):
+async def search_music(
+    q: str = Query(..., min_length=1, max_length=100),
+    current_user=Depends(get_current_user),
+):
     video_id = _extract_video_id(q)
     if video_id:
         try:

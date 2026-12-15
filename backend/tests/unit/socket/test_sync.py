@@ -14,7 +14,7 @@ async def test_sync_queue_ignores_non_host(emitted, monkeypatch):
     monkeypatch.setattr(events, "_get_host_room", get_host_room)
     monkeypatch.setattr(events, "_save_room", save_room)
 
-    await events.sync_queue("sid-1", {"queue": [{"videoId": "track-2"}]})
+    await events.sync_queue("sid-1", {"queue": [{"videoId": "track-23456", "title": "Track 2"}]})
 
     assert emitted == []
 
@@ -23,7 +23,7 @@ async def test_sync_queue_ignores_non_host(emitted, monkeypatch):
 async def test_sync_queue_updates_room_and_emits(
     emitted, monkeypatch, room_factory
 ):
-    track = {"videoId": "track-2", "title": "Track 2"}
+    track = {"videoId": "track-23456", "title": "Track 2"}
     room = room_factory(now_playing=None, queue=[])
     saved = {}
 
@@ -63,7 +63,7 @@ async def test_sync_queue_updates_room_and_emits(
 async def test_sync_playback_pause_freezes_elapsed(
     emitted, monkeypatch, room_factory
 ):
-    track = {"videoId": "track-2", "title": "Track 2"}
+    track = {"videoId": "track-23456", "title": "Track 2"}
     room = room_factory(
         now_playing=track,
         start_time=1000.0,
@@ -96,7 +96,7 @@ async def test_sync_playback_pause_freezes_elapsed(
 async def test_sync_playback_updates_room_and_emits(
     emitted, monkeypatch, room_factory
 ):
-    track = {"videoId": "track-2", "title": "Track 2"}
+    track = {"videoId": "track-23456", "title": "Track 2"}
     room = room_factory()
     saved = {}
 
@@ -129,3 +129,48 @@ async def test_sync_playback_updates_room_and_emits(
         "is_playing": True,
         "elapsed_seconds": 0,
     }
+
+
+@pytest.mark.asyncio
+async def test_sync_queue_rejects_invalid_payloads(emitted, monkeypatch, room_factory):
+    room = room_factory()
+
+    async def get_host_room(sid):
+        return room
+
+    async def fail_save(*args, **kwargs):
+        raise AssertionError("should not save invalid payload")
+
+    monkeypatch.setattr(events, "_get_host_room", get_host_room)
+    monkeypatch.setattr(events, "_save_room", fail_save)
+    events.SID_ROOMS["sid-1"] = "123456"
+
+    await events.sync_queue("sid-1", "not-a-dict")
+    await events.sync_queue("sid-1", {"queue": [{"videoId": "bad", "title": "X"}]})
+    await events.sync_queue("sid-1", {"now_playing": {"videoId": "bad", "title": "X"}})
+    assert emitted == []
+
+
+@pytest.mark.asyncio
+async def test_sync_playback_rejects_invalid_elapsed_and_non_dict(
+    emitted, monkeypatch, room_factory
+):
+    room = room_factory()
+
+    async def get_host_room(sid):
+        return room
+
+    async def fail_save(*args, **kwargs):
+        raise AssertionError("should not save invalid payload")
+
+    monkeypatch.setattr(events, "_get_host_room", get_host_room)
+    monkeypatch.setattr(events, "_save_room", fail_save)
+    events.SID_ROOMS["sid-1"] = "123456"
+    events.SID_USER["sid-1"] = "user-1"
+
+    await events.sync_playback("sid-1", None)
+    await events.sync_playback("sid-1", {"elapsed_seconds": -5})
+    await events.sync_playback("sid-1", {"elapsed_seconds": float("nan")})
+    await events.sync_playback("sid-1", {"elapsed_seconds": True})
+    await events.sync_playback("sid-1", {"now_playing": {"videoId": "bad", "title": "X"}})
+    assert emitted == []

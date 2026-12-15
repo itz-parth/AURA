@@ -1,5 +1,7 @@
 import json
-import random
+import math
+import re
+import secrets
 import string
 import time
 
@@ -7,6 +9,9 @@ from app.database.redis import redis_client, redis_retry
 
 ROOM_KEY_PREFIX = "aura:room:"
 ROOM_TTL_SECONDS = 300
+MAX_ROOM_NAME_LENGTH = 80
+MAX_QUEUE_LENGTH = 100
+VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
 def _room_key(code: str) -> str:
@@ -14,12 +19,13 @@ def _room_key(code: str) -> str:
 
 
 def generate_code():
-    return "".join(random.choices(string.digits, k=6))
+    return "".join(secrets.choice(string.digits) for _ in range(6))
 
 
 def new_room(host_id, name="Frequency"):
     now = time.time()
-    clean_name = (name or "").strip() or "Frequency"
+    raw_name = name if isinstance(name, str) else ""
+    clean_name = (raw_name.strip() or "Frequency")[:MAX_ROOM_NAME_LENGTH]
     return {
         "host_id": str(host_id),
         "name": clean_name,
@@ -30,6 +36,53 @@ def new_room(host_id, name="Frequency"):
         "now_playing": None,
         "is_playing": False,
     }
+
+
+def validate_track(track) -> dict | None:
+    """Validate and sanitize a track payload; return None if invalid."""
+    if not isinstance(track, dict):
+        return None
+    video_id = track.get("videoId")
+    if not isinstance(video_id, str) or not VIDEO_ID_RE.match(video_id):
+        return None
+    title = track.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title) > 200:
+        return None
+
+    sanitized: dict = {
+        "videoId": video_id,
+        "title": title.strip(),
+    }
+
+    if "artist" in track and track["artist"] is not None:
+        if not isinstance(track["artist"], str) or len(track["artist"]) > 200:
+            return None
+        sanitized["artist"] = track["artist"].strip()
+
+    if "duration" in track and track["duration"] is not None:
+        dur = track["duration"]
+        if isinstance(dur, bool):
+            return None
+        if isinstance(dur, str):
+            if len(dur) > 20:
+                return None
+            sanitized["duration"] = dur.strip()
+        elif isinstance(dur, (int, float)):
+            if not math.isfinite(dur) or dur < 0 or dur > 86400:
+                return None
+            sanitized["duration"] = dur
+        else:
+            return None
+
+    if "thumbnail" in track and track["thumbnail"] is not None:
+        thumb = track["thumbnail"]
+        if not isinstance(thumb, str) or len(thumb) > 500:
+            return None
+        if thumb and not thumb.startswith(("https://", "http://")):
+            return None
+        sanitized["thumbnail"] = thumb
+
+    return sanitized
 
 
 def elapsed_seconds(room: dict, now: float | None = None) -> float:

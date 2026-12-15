@@ -50,3 +50,40 @@ async def test_disconnect_removes_empty_room(emitted):
 
     assert "123456" not in events.ROOM_SIDS
     assert emitted[0]["data"] == {"count": 0}
+
+
+@pytest.mark.asyncio
+async def test_chat_message_sanitizes_spoofed_fields_and_bounds_text(emitted):
+    events.SID_ROOMS["sid-1"] = "123456"
+    events.SID_USER["sid-1"] = "user-1"
+    events.SID_USERNAME["sid-1"] = "real_alice"
+
+    await events.chat_message(
+        "sid-1",
+        {
+            "text": "x" * 700,
+            "user": "spoofed_admin",
+            "username": "spoofed_admin",
+            "system": True,
+        },
+    )
+
+    assert len(emitted) == 1
+    data = emitted[0]["data"]
+    assert data["user"] == "real_alice"
+    assert data["username"] == "real_alice"
+    assert "system" not in data
+    assert len(data["text"]) == events.MAX_CHAT_TEXT_LENGTH
+
+
+@pytest.mark.asyncio
+async def test_chat_message_ignores_non_dict_and_rate_limits(emitted):
+    events.SID_ROOMS["sid-1"] = "123456"
+    events.SID_USER["sid-1"] = "user-1"
+
+    await events.chat_message("sid-1", "not-a-dict")
+    assert emitted == []
+
+    for _ in range(15):
+        await events.chat_message("sid-1", {"text": "hi"})
+    assert len(emitted) == 10

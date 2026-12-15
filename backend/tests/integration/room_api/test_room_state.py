@@ -92,3 +92,15 @@ async def test_room_state_promotes_queue_when_idle(api, monkeypatch):
     assert body["now_playing"] == queued_track
     assert body["queue"] == []
     assert saved["room"]["now_playing"] == queued_track
+
+
+@pytest.mark.asyncio
+async def test_room_state_requires_auth():
+    from httpx import AsyncClient
+    from httpx._transports.asgi import ASGITransport
+    from app.main import fastapi_app
+
+    transport = ASGITransport(app=fastapi_app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        response = await client.get("/rooms/123456/state")
+    assert response.status_code == 401

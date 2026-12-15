@@ -26,6 +26,12 @@ def test_new_room_custom_name():
     assert room["name"] == "My Room"
 
 
+def test_new_room_non_string_name_defaults_to_frequency():
+    assert new_room("user-123", name=123)["name"] == "Frequency"
+    assert new_room("user-123", name=None)["name"] == "Frequency"
+    assert new_room("user-123", name={"a": 1})["name"] == "Frequency"
+
+
 def test_duration_to_seconds():
     assert _duration_to_seconds(None) == 0
     assert _duration_to_seconds(0) == 0

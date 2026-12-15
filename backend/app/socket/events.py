@@ -1,14 +1,18 @@
+from collections import deque
 import logging
+import math
 import time
 import uuid
 import socketio
 from socketio.exceptions import ConnectionRefusedError
 from app.store import (
+    MAX_QUEUE_LENGTH,
     elapsed_seconds,
     get_room as _get_room,
     reset_elapsed,
     save_room as _save_room,
     set_elapsed,
+    validate_track,
 )
 from app.database.connection import async_session
 from app.models.user import User
@@ -25,6 +29,30 @@ SID_ROOMS: dict[str, str] = {}
 ROOM_SIDS: dict[str, set[str]] = {}
 SID_USER: dict[str, str] = {}
 SID_USERNAME: dict[str, str] = {}
+SID_EVENT_TIMESTAMPS: dict[str, dict[str, deque[float]]] = {}
+
+MAX_CHAT_TEXT_LENGTH = 500
+RATE_LIMITS: dict[str, tuple[int, float]] = {
+    "chat_message": (10, 5.0),
+    "join_room": (15, 5.0),
+    "leave_room": (15, 5.0),
+    "sync_queue": (20, 5.0),
+    "sync_playback": (20, 5.0),
+}
+
+
+def _allow_event(sid: str, event_name: str, now: float | None = None) -> bool:
+    """Enforce a lightweight per-SID sliding-window rate limit."""
+    limit, window = RATE_LIMITS.get(event_name, (20, 5.0))
+    ts = time.monotonic() if now is None else now
+    bucket = SID_EVENT_TIMESTAMPS.setdefault(sid, {}).setdefault(event_name, deque())
+    cutoff = ts - window
+    while bucket and bucket[0] <= cutoff:
+        bucket.popleft()
+    if len(bucket) >= limit:
+        return False
+    bucket.append(ts)
+    return True
 
 
 async def _emit_listener_count(code: str) -> None:
@@ -91,8 +119,8 @@ async def connect(sid, environ, auth=None):
         logger.error(f"Socket connection rejected: database unavailable ({e})")
         raise ConnectionRefusedError("Database unavailable")
 
-    if not user:
-        logger.warning("Socket connection rejected: user not found")
+    if not user or not getattr(user, "is_active", True):
+        logger.warning("Socket connection rejected: user not found or inactive")
         raise ConnectionRefusedError("Invalid or expired token")
 
     user_id = str(user.id)
@@ -106,11 +134,14 @@ async def disconnect(sid):
     await _remove_sid_from_room(sid, leave_sio=False)
     SID_USER.pop(sid, None)
     SID_USERNAME.pop(sid, None)
+    SID_EVENT_TIMESTAMPS.pop(sid, None)
     logger.info(f"Socket disconnected: {sid}")
 
 
 @sio.event
 async def leave_room(sid, data=None):
+    if not _allow_event(sid, "leave_room"):
+        return
     await _remove_sid_from_room(sid, leave_sio=True)
 
 
@@ -136,6 +167,8 @@ async def _lookup_username(sid: str, user_id: str) -> str:
 
 @sio.event
 async def join_room(sid, data):
+    if not _allow_event(sid, "join_room"):
+        return
     code = data.get("code") if isinstance(data, dict) else None
     if not code:
         return
@@ -190,21 +223,70 @@ async def join_room(sid, data):
 
 @sio.event
 async def chat_message(sid, data):
+    if not isinstance(data, dict) or not _allow_event(sid, "chat_message"):
+        return
     code = SID_ROOMS.get(sid)
     user_id = SID_USER.get(sid)
-    if code and user_id:
-        await sio.emit("chat_message", {**data, "user_id": user_id}, room=code, skip_sid=sid)
+    if not code or not user_id:
+        return
+    text = data.get("text")
+    if not isinstance(text, str):
+        return
+    clean_text = text.strip()
+    if not clean_text:
+        return
+    clean_text = clean_text[:MAX_CHAT_TEXT_LENGTH]
+
+    payload: dict = {
+        "text": clean_text,
+        "user_id": user_id,
+    }
+    if isinstance(data.get("timestamp"), str):
+        payload["timestamp"] = data["timestamp"][:32]
+    username = SID_USERNAME.get(sid)
+    if username:
+        payload["user"] = username
+        payload["username"] = username
+
+    await sio.emit("chat_message", payload, room=code, skip_sid=sid)
 
 
 @sio.event
 async def sync_queue(sid, data):
+    if not isinstance(data, dict) or not _allow_event(sid, "sync_queue"):
+        return
     room = await _get_host_room(sid)
     if not room:
         return
-    now = time.time()
-    room["queue"] = data.get("queue", room.get("queue", []))
+
+    if "queue" in data:
+        raw_queue = data["queue"]
+        if not isinstance(raw_queue, list) or len(raw_queue) > MAX_QUEUE_LENGTH:
+            return
+        validated_queue = []
+        for item in raw_queue:
+            sanitized = validate_track(item)
+            if sanitized is None:
+                return
+            validated_queue.append(sanitized)
+        new_queue = validated_queue
+    else:
+        new_queue = room.get("queue", [])
+
     prev_now_playing = room.get("now_playing")
-    new_now_playing = data.get("now_playing", prev_now_playing)
+    if "now_playing" in data:
+        raw_np = data["now_playing"]
+        if raw_np is None:
+            new_now_playing = None
+        else:
+            new_now_playing = validate_track(raw_np)
+            if new_now_playing is None:
+                return
+    else:
+        new_now_playing = prev_now_playing
+
+    now = time.time()
+    room["queue"] = new_queue
     prev_id = prev_now_playing.get("videoId") if isinstance(prev_now_playing, dict) else None
     new_id = new_now_playing.get("videoId") if isinstance(new_now_playing, dict) else None
     is_new_track = new_now_playing is not None and (
@@ -244,13 +326,37 @@ async def sync_queue(sid, data):
 
 @sio.event
 async def sync_playback(sid, data):
+    if not isinstance(data, dict) or not _allow_event(sid, "sync_playback"):
+        return
     room = await _get_host_room(sid)
     if not room:
         return
+
+    prev_now_playing = room.get("now_playing")
+    if "now_playing" in data:
+        raw_np = data["now_playing"]
+        if raw_np is None:
+            new_now_playing = None
+        else:
+            new_now_playing = validate_track(raw_np)
+            if new_now_playing is None:
+                return
+    else:
+        new_now_playing = prev_now_playing
+
+    provided_elapsed = data.get("elapsed_seconds")
+    if provided_elapsed is not None:
+        if (
+            isinstance(provided_elapsed, bool)
+            or not isinstance(provided_elapsed, (int, float))
+            or not math.isfinite(provided_elapsed)
+            or provided_elapsed < 0
+            or provided_elapsed > 86400
+        ):
+            return
+
     now = time.time()
     user_id = SID_USER.get(sid)
-    prev_now_playing = room.get("now_playing")
-    new_now_playing = data.get("now_playing", prev_now_playing)
     prev_id = prev_now_playing.get("videoId") if isinstance(prev_now_playing, dict) else None
     new_id = new_now_playing.get("videoId") if isinstance(new_now_playing, dict) else None
     is_new_track = new_now_playing is not None and (
@@ -258,7 +364,6 @@ async def sync_playback(sid, data):
     )
     room["now_playing"] = new_now_playing
     playing = bool(data.get("is_playing", room.get("is_playing", False)))
-    provided_elapsed = data.get("elapsed_seconds")
 
     if new_now_playing is None:
         room["is_playing"] = False

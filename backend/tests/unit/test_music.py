@@ -306,3 +306,24 @@ async def test_search_music_resolve_upstream_failure_raises_502(monkeypatch):
 
     assert exc.value.status_code == 502
     assert exc.value.detail == "Music search unavailable"
+
+
+@pytest.mark.asyncio
+async def test_music_search_requires_auth_and_bounds_query():
+    from types import SimpleNamespace
+    from httpx import AsyncClient
+    from httpx._transports.asgi import ASGITransport
+    from app.core.deps import get_current_user
+    from app.main import fastapi_app
+
+    transport = ASGITransport(app=fastapi_app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        unauth = await client.get("/music/search", params={"q": "hello"})
+        assert unauth.status_code == 401
+
+        fastapi_app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="u1")
+        try:
+            too_long = await client.get("/music/search", params={"q": "a" * 101})
+            assert too_long.status_code == 422
+        finally:
+            fastapi_app.dependency_overrides.pop(get_current_user, None)
