@@ -10,6 +10,23 @@ from app.database.connection import async_session, engine
 from app.database.redis import redis_client
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Fail fast when pytest-asyncio is too old for this suite's config.
+
+    ``pytest.ini`` relies on ``asyncio_default_test_loop_scope`` to run every
+    test on one event loop. Releases before 1.0 ignore that option and silently
+    fall back to a fresh loop per test, which makes the module-level engine and
+    Redis client reuse connections from closed loops.
+    """
+    try:
+        config.getini("asyncio_default_test_loop_scope")
+    except ValueError as exc:
+        raise pytest.UsageError(
+            "pytest-asyncio >= 1.0 is required: pytest.ini sets "
+            "asyncio_default_test_loop_scope. Install backend/requirements-dev.txt."
+        ) from exc
+
+
 @pytest.fixture
 def test_client() -> TestClient:
     return TestClient(fastapi_app)

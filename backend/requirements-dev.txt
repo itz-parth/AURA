@@ -1,5 +1,8 @@
 -r requirements.txt
 
-pytest==8.3.4
-pytest-asyncio==0.24.0
+# pytest-asyncio >= 1.0 is required: pytest.ini sets
+# asyncio_default_test_loop_scope, which older releases ignore. pytest is
+# bumped alongside it because pytest-asyncio 1.5 requires pytest>=8.4.
+pytest==9.2.0
+pytest-asyncio==1.5.0
 httpx==0.28.1
