@@ -1,3 +1,7 @@
+import io
+import json
+import urllib.error
+
 import pytest
 from fastapi import HTTPException
 
@@ -132,57 +136,50 @@ def test_extract_video_id_returns_none_for_non_video_inputs(value):
     assert music._extract_video_id(value) is None
 
 
-@pytest.mark.parametrize(
-    ("seconds", "expected"),
-    [
-        ("213", "3:33"),
-        (213, "3:33"),
-        ("59", "0:59"),
-        ("3600", "1:00:00"),
-        (3661, "1:01:01"),
-        ("0", None),
-        (0, None),
-        ("-5", None),
-        (None, None),
-        ("", None),
-        ("abc", None),
-    ],
-)
-def test_format_duration_edge_cases(seconds, expected):
-    assert music._format_duration(seconds) == expected
-
-
-def _sample_song(**overrides):
-    video_details = {
+def _sample_watch_playlist(**overrides):
+    track = {
         "videoId": "dQw4w9WgXcQ",
-        "title": "Rick Astley - Never Gonna Give You Up",
-        "author": "Rick Astley - Topic",
-        "lengthSeconds": "213",
-        "thumbnail": {
-            "thumbnails": [
-                {"width": 100, "url": "https://img.example/thumb=w100-h100"},
-                {"width": 853, "url": "https://img.example/thumb=w853-h853"},
-            ]
-        },
+        "title": "Never Gonna Give You Up",
+        "artists": [{"name": "Rick Astley"}],
+        "length": "3:34",
+        "thumbnail": [
+            {"width": 400, "url": "https://img.example/thumb=w400-h225"},
+            {"width": 853, "url": "https://img.example/thumb=w853-h480"},
+        ],
     }
-    video_details.update(overrides)
-    return {
-        "playabilityStatus": {"status": "OK"},
-        "videoDetails": video_details,
-    }
+    track.update(overrides)
+    return {"tracks": [track], "playlistId": "RDAMVMdQw4w9WgXcQ"}
+
+
+def _fake_urlopen(payload=None, error=None):
+    def urlopen(request, timeout=None):
+        if error is not None:
+            raise error
+        return io.BytesIO(json.dumps(payload).encode())
+
+    return urlopen
+
+
+OEMBED_PAYLOAD = {
+    "title": "MOB PSYCHO RAP | Okay | RUSTAGE",
+    "author_name": "RUSTAGE",
+    "thumbnail_url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+}
 
 
 @pytest.mark.asyncio
 async def test_search_music_resolves_youtube_link(monkeypatch):
-    def fake_get_song(video_id):
+    def fake_get_watch_playlist(video_id, limit=None):
         assert video_id == "dQw4w9WgXcQ"
-        return _sample_song()
+        assert limit == 1
+        return _sample_watch_playlist()
 
-    def forbidden_search(*args, **kwargs):
-        raise AssertionError("ytmusic.search should not be called for a video link")
+    def forbidden(*args, **kwargs):
+        raise AssertionError("should not be called for a resolved link")
 
-    monkeypatch.setattr(music.ytmusic, "get_song", fake_get_song)
-    monkeypatch.setattr(music.ytmusic, "search", forbidden_search)
+    monkeypatch.setattr(music.ytmusic, "get_watch_playlist", fake_get_watch_playlist)
+    monkeypatch.setattr(music.ytmusic, "search", forbidden)
+    monkeypatch.setattr(music.urllib.request, "urlopen", forbidden)
 
     tracks = await music.search_music(
         q="Listen: https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RD123"
@@ -191,43 +188,93 @@ async def test_search_music_resolves_youtube_link(monkeypatch):
     assert tracks == [
         {
             "videoId": "dQw4w9WgXcQ",
-            "title": "Rick Astley - Never Gonna Give You Up",
+            "title": "Never Gonna Give You Up",
             "artist": "Rick Astley",
-            "duration": "3:33",
+            "duration": "3:34",
             "thumbnail": "https://img.example/thumb=w544-h544",
         }
     ]
 
 
-def test_resolve_video_falls_back_to_default_thumbnail(monkeypatch):
+def test_resolve_video_handles_missing_artist_and_thumbnail(monkeypatch):
     monkeypatch.setattr(
         music.ytmusic,
-        "get_song",
-        lambda video_id: _sample_song(
-            author="Plain Artist", lengthSeconds="0", thumbnail={"thumbnails": []}
+        "get_watch_playlist",
+        lambda video_id, limit=None: _sample_watch_playlist(
+            artists=[], thumbnail=[]
         ),
     )
 
     track = music._resolve_video("dQw4w9WgXcQ")
 
-    assert track["artist"] == "Plain Artist"
-    assert track["duration"] is None
+    assert track["artist"] == ""
     assert track["thumbnail"] == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+
+
+def test_resolve_video_falls_back_to_oembed_when_watch_playlist_fails(monkeypatch):
+    def bot_checked(video_id, limit=None):
+        raise RuntimeError("Sign in to confirm you're not a bot")
+
+    requests = []
+
+    def fake_urlopen(request, timeout=None):
+        requests.append(request.full_url)
+        return io.BytesIO(json.dumps(OEMBED_PAYLOAD).encode())
+
+    monkeypatch.setattr(music.ytmusic, "get_watch_playlist", bot_checked)
+    monkeypatch.setattr(music.urllib.request, "urlopen", fake_urlopen)
+
+    track = music._resolve_video("dQw4w9WgXcQ")
+
+    assert track == {
+        "videoId": "dQw4w9WgXcQ",
+        "title": "MOB PSYCHO RAP | Okay | RUSTAGE",
+        "artist": "RUSTAGE",
+        "duration": None,
+        "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    }
+    assert requests == [
+        "https://www.youtube.com/oembed"
+        "?url=https://www.youtube.com/watch?v=dQw4w9WgXcQ&format=json"
+    ]
+
+
+def test_resolve_video_falls_back_to_oembed_when_playlist_track_mismatches(monkeypatch):
+    monkeypatch.setattr(
+        music.ytmusic,
+        "get_watch_playlist",
+        lambda video_id, limit=None: _sample_watch_playlist(videoId="otherVideo1"),
+    )
+    monkeypatch.setattr(
+        music.urllib.request, "urlopen", _fake_urlopen(payload=OEMBED_PAYLOAD)
+    )
+
+    track = music._resolve_video("dQw4w9WgXcQ")
+
+    assert track["videoId"] == "dQw4w9WgXcQ"
+    assert track["title"] == OEMBED_PAYLOAD["title"]
+
+
+def test_track_from_oembed_returns_none_for_unavailable_video(monkeypatch):
+    error = urllib.error.HTTPError(
+        "https://www.youtube.com/oembed", 400, "Bad Request", None, None
+    )
+    monkeypatch.setattr(music.urllib.request, "urlopen", _fake_urlopen(error=error))
+
+    assert music._track_from_oembed("dQw4w9WgXcQ") is None
 
 
 @pytest.mark.asyncio
 async def test_search_music_unavailable_video_raises_404(monkeypatch):
-    monkeypatch.setattr(
-        music.ytmusic,
-        "get_song",
-        lambda video_id: {
-            "playabilityStatus": {
-                "status": "ERROR",
-                "reason": "This video is unavailable",
-            },
-            "videoDetails": {},
-        },
+    def unavailable(video_id, limit=None):
+        raise RuntimeError("No content returned by the server")
+
+    error = urllib.error.HTTPError(
+        "https://www.youtube.com/oembed", 400, "Bad Request", None, None
     )
+
+    monkeypatch.setattr(music.ytmusic, "get_watch_playlist", unavailable)
+    monkeypatch.setattr(music.urllib.request, "urlopen", _fake_urlopen(error=error))
     monkeypatch.setattr(
         music.ytmusic,
         "search",
@@ -240,15 +287,19 @@ async def test_search_music_unavailable_video_raises_404(monkeypatch):
         await music.search_music(q="https://youtu.be/dQw4w9WgXcQ")
 
     assert exc.value.status_code == 404
-    assert exc.value.detail == "This video is unavailable"
+    assert exc.value.detail == "Video unavailable"
 
 
 @pytest.mark.asyncio
 async def test_search_music_resolve_upstream_failure_raises_502(monkeypatch):
-    def failing_get_song(video_id):
+    def failing_get_watch_playlist(video_id, limit=None):
         raise RuntimeError("upstream failed")
 
-    monkeypatch.setattr(music.ytmusic, "get_song", failing_get_song)
+    def failing_urlopen(request, timeout=None):
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(music.ytmusic, "get_watch_playlist", failing_get_watch_playlist)
+    monkeypatch.setattr(music.urllib.request, "urlopen", failing_urlopen)
 
     with pytest.raises(HTTPException) as exc:
         await music.search_music(q="https://youtu.be/dQw4w9WgXcQ")

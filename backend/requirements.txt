@@ -9,4 +9,4 @@ email-validator==2.4.0
 python-dotenv==1.0.1
 alembic==1.14.0
 python-socketio[asyncio]==5.11.1
-ytmusicapi==1.6.0
+ytmusicapi==1.12.3

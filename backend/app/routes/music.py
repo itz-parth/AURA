@@ -1,5 +1,8 @@
 import asyncio
+import json
 import re
+import urllib.error
+import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, HTTPException, Query
@@ -62,48 +65,68 @@ def _extract_video_id(q: str) -> str | None:
     return None
 
 
-def _format_duration(seconds) -> str | None:
-    """Convert ytmusicapi lengthSeconds to M:SS or H:MM:SS."""
-    if seconds is None or isinstance(seconds, bool):
+def _default_thumbnail(video_id: str) -> str:
+    return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+
+
+def _track_from_watch_playlist(video_id: str) -> dict | None:
+    """Resolve via YouTube Music's browse endpoint (not bot-gated like player)."""
+    playlist = ytmusic.get_watch_playlist(video_id, limit=1)
+    tracks = playlist.get("tracks") or []
+    if not tracks:
         return None
+    item = tracks[0]
+    if item.get("videoId") != video_id or not item.get("title"):
+        return None
+    artists = item.get("artists") or []
+    artist = (artists[0].get("name") or "") if artists else ""
+    return {
+        "videoId": video_id,
+        "title": item["title"],
+        "artist": artist,
+        "duration": item.get("length"),
+        "thumbnail": _get_high_res_thumbnail(item.get("thumbnail"))
+        or _default_thumbnail(video_id),
+    }
+
+
+def _track_from_oembed(video_id: str) -> dict | None:
+    """Fallback metadata source via YouTube's public oEmbed endpoint."""
+    url = (
+        "https://www.youtube.com/oembed"
+        f"?url=https://www.youtube.com/watch?v={video_id}&format=json"
+    )
+    request = urllib.request.Request(url, headers={"User-Agent": "AURA/1.0"})
     try:
-        total = int(seconds)
-    except (TypeError, ValueError):
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400, 401, 404):
+            return None
+        raise
+    title = data.get("title")
+    if not title:
         return None
-    if total <= 0:
-        return None
-    hours, remainder = divmod(total, 3600)
-    minutes, secs = divmod(remainder, 60)
-    if hours:
-        return f"{hours}:{minutes:02d}:{secs:02d}"
-    return f"{minutes}:{secs:02d}"
+    return {
+        "videoId": video_id,
+        "title": title,
+        "artist": data.get("author_name") or "",
+        "duration": None,
+        "thumbnail": data.get("thumbnail_url") or _default_thumbnail(video_id),
+    }
 
 
 def _resolve_video(video_id: str) -> dict:
     """Resolve a YouTube video ID into the track shape used by search."""
-    data = ytmusic.get_song(video_id)
-    playability = data.get("playabilityStatus") or {}
-    if playability.get("status") != "OK":
-        raise HTTPException(
-            status_code=404,
-            detail=playability.get("reason") or "Video unavailable",
-        )
-
-    details = data.get("videoDetails") or {}
-    artist = details.get("author") or ""
-    if artist.endswith(" - Topic"):
-        artist = artist[: -len(" - Topic")]
-    thumbnails = (details.get("thumbnail") or {}).get("thumbnails") or []
-    thumbnail = _get_high_res_thumbnail(thumbnails) or (
-        f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
-    )
-    return {
-        "videoId": video_id,
-        "title": details.get("title"),
-        "artist": artist,
-        "duration": _format_duration(details.get("lengthSeconds")),
-        "thumbnail": thumbnail,
-    }
+    try:
+        track = _track_from_watch_playlist(video_id)
+    except Exception:
+        track = None
+    if track is None:
+        track = _track_from_oembed(video_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail="Video unavailable")
+    return track
 
 
 @router.get("/search")
