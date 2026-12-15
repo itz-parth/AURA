@@ -8,7 +8,10 @@ export function useChatSocket({ socket, roomCode, username }) {
     if (!socket) return;
 
     const handleChatMessage = (msg) => {
-      setMessages((prev) => [...prev, msg]);
+      if (!msg || typeof msg !== "object") return;
+      const safeMsg = { ...msg };
+      delete safeMsg.system;
+      setMessages((prev) => [...prev, safeMsg]);
     };
 
     const handleJoined = (data) => {

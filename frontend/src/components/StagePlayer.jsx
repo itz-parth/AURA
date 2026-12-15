@@ -2,6 +2,7 @@ import YouTube from "react-youtube";
 import { Music2, SkipForward, Crown } from "lucide-react";
 
 import { useYouTubePlayer } from "../hooks/useYouTubePlayer";
+import { getSafeThumbnailUrl, isValidYouTubeVideoId } from "../utils/youtube";
 import PlaybackControls from "./stage/PlaybackControls";
 import AudioVisualizer from "./stage/AudioVisualizer";
 
@@ -31,6 +32,9 @@ export default function StagePlayer({
     onReady,
     playerRef,
   });
+
+  const safeThumbnail = getSafeThumbnailUrl(nowPlaying?.thumbnail);
+  const safeVideoId = isValidYouTubeVideoId(videoId) ? videoId : null;
 
   return (
     <div
@@ -75,9 +79,9 @@ export default function StagePlayer({
               : "border-white/10 shadow-2xl"
           }`}
         >
-          {nowPlaying?.thumbnail ? (
+          {safeThumbnail ? (
             <img
-              src={nowPlaying.thumbnail}
+              src={safeThumbnail}
               alt={nowPlaying.title}
               decoding="async"
               className="w-full h-full object-cover"
@@ -109,10 +113,10 @@ export default function StagePlayer({
         <AudioVisualizer isPlaying={isPlaying} videoId={videoId} />
       </div>
 
-      {videoId && (
+      {safeVideoId && (
         <div className="w-0 h-0 overflow-hidden opacity-0 pointer-events-none">
           <YouTube
-            videoId={videoId}
+            videoId={safeVideoId}
             opts={opts}
             onStateChange={onStateChange}
             onReady={handleYouTubeReady}

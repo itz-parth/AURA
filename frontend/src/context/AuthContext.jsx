@@ -4,13 +4,21 @@ import { API_BASE } from "../services/api";
 
 const AuthContext = createContext(null);
 
+function toSafeUser(u) {
+  if (!u || typeof u !== "object") return null;
+  return {
+    id: u.id,
+    username: u.username,
+  };
+}
+
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem("token"));
   const [socket, setSocket] = useState(null);
   const refreshPromiseRef = useRef(null);
   const [user, setUser] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("user") || "null");
+      return toSafeUser(JSON.parse(localStorage.getItem("user") || "null"));
     } catch {
       return null;
     }
@@ -26,16 +34,21 @@ export function AuthProvider({ children }) {
   }, [token]);
 
   const login = useCallback((t, u) => {
+    const safeUser = toSafeUser(u);
     setToken(t);
-    setUser(u);
+    setUser(safeUser);
     localStorage.setItem("token", t);
-    localStorage.setItem("user", JSON.stringify(u));
-    if (u?.username) {
-      localStorage.setItem("aura_username", u.username);
+    localStorage.setItem("user", JSON.stringify(safeUser));
+    if (safeUser?.username) {
+      localStorage.setItem("aura_username", safeUser.username);
     }
   }, []);
 
   const logout = useCallback(() => {
+    fetch(`${API_BASE}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => {});
     setToken(null);
     setUser(null);
     localStorage.removeItem("token");

@@ -1,13 +1,13 @@
 import { useState, useRef, useEffect } from "react";
+import { isValidYouTubeVideoId } from "../utils/youtube";
 
 export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost, onReady, playerRef }) {
   const [progress, setProgress] = useState(elapsedSeconds || 0);
   const localPlayerRef = useRef(null);
   const progressTimerRef = useRef(null);
   const isSyncingRef = useRef(false);
-  const prevVideoIdRef = useRef(nowPlaying?.videoId || null);
-
-  const videoId = nowPlaying?.videoId || null;
+  const videoId = isValidYouTubeVideoId(nowPlaying?.videoId) ? nowPlaying.videoId : null;
+  const prevVideoIdRef = useRef(videoId);
 
   const _parseDuration = (value) => {
     if (value == null) return 0;
@@ -33,6 +33,7 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
       rel: 0,
       disablekb: 1,
       muted: 1,
+      origin: typeof window !== "undefined" ? window.location.origin : undefined,
     },
   };
 
@@ -42,12 +43,12 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     if (playerRef.current) {
       playerRef.current = event.target;
     }
-    if (nowPlaying && localPlayerRef.current) {
+    if (videoId && localPlayerRef.current) {
       const p = localPlayerRef.current;
       const target = elapsedSeconds ?? 0;
       try {
-        if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
-          p.loadVideoById(nowPlaying.videoId, target);
+        if (p.getVideoData && p.getVideoData().video_id !== videoId) {
+          p.loadVideoById(videoId, target);
         } else if (target > 0) {
           p.seekTo(target, true);
         }
@@ -157,17 +158,17 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
 
   // Load video when nowPlaying changes or on initial mount
   useEffect(() => {
-    if (!nowPlaying) {
+    if (!videoId) {
       return;
     }
     if (!localPlayerRef.current) return;
     const p = localPlayerRef.current;
     try {
-      if (p.getVideoData && p.getVideoData().video_id !== nowPlaying.videoId) {
+      if (p.getVideoData && p.getVideoData().video_id !== videoId) {
         isSyncingRef.current = true;
         const target = elapsedSeconds ?? 0;
         try {
-          p.loadVideoById(nowPlaying.videoId, target);
+          p.loadVideoById(videoId, target);
           setProgress(target);
           if (isPlaying) {
             p.playVideo();
@@ -185,7 +186,7 @@ export function useYouTubePlayer({ nowPlaying, elapsedSeconds, isPlaying, isHost
     } catch (err) {
       console.error("YouTube getVideoData failed:", err);
     }
-  }, [nowPlaying, elapsedSeconds, isPlaying, localPlayerRef.current]);
+  }, [videoId, elapsedSeconds, isPlaying, localPlayerRef.current]);
 
   // Auto-play when isPlaying becomes true (for listeners receiving sync).
   // Host skips this: host controls playback locally.

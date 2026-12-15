@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { request } from "../services/api";
 
+const ROOM_CODE_RE = /^\d{6}$/;
+
 export function useRoomPolling({ code, token, userId }) {
+  const isValidCode = typeof code === "string" && ROOM_CODE_RE.test(code);
   const [state, setState] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [isHost, setIsHost] = useState(false);
@@ -18,8 +21,9 @@ export function useRoomPolling({ code, token, userId }) {
   };
 
   async function init() {
+    if (!isValidCode) return;
     try {
-      const res = await request(`/rooms/${code}`, { token });
+      const res = await request(`/rooms/${encodeURIComponent(code)}`, { token });
       if (!res.ok) return;
       const data = await res.json();
       if (!mountedRef.current) return;
@@ -30,9 +34,9 @@ export function useRoomPolling({ code, token, userId }) {
   }
 
   async function poll() {
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || !isValidCode) return;
     try {
-      const res = await request(`/rooms/${code}/state`, { token });
+      const res = await request(`/rooms/${encodeURIComponent(code)}/state`, { token });
       if (!res.ok) {
         console.error(`Room state poll failed: ${res.status}`);
         if (!mountedRef.current) return;
@@ -67,6 +71,11 @@ export function useRoomPolling({ code, token, userId }) {
     setError(null);
     setIsHost(false);
 
+    if (!isValidCode) {
+      setError("Invalid room code.");
+      return;
+    }
+
     init();
     poll();
     intervalRef.current = setInterval(poll, 3000);
@@ -86,7 +95,7 @@ export function useRoomPolling({ code, token, userId }) {
       stopPolling();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [code, token, userId]);
+  }, [code, isValidCode, token, userId]);
 
   return { state, setState, loaded, isHost, error };
 }

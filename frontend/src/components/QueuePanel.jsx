@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import { Search, Music, Plus, X, ListMusic, Loader2, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { request } from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import { getSafeThumbnailUrl } from "../utils/youtube";
 import TrackRow from "./common/TrackRow";
 
 export default function QueuePanel({
@@ -11,6 +13,7 @@ export default function QueuePanel({
   nowPlaying,
   onAddToQueue,
 }) {
+  const { token } = useAuth();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -34,7 +37,8 @@ export default function QueuePanel({
     setError(null);
     try {
       const res = await request(
-        `/music/search?q=${encodeURIComponent(trimmed)}`
+        `/music/search?q=${encodeURIComponent(trimmed)}`,
+        { token }
       );
       if (!res.ok) {
         let detail = null;
@@ -144,9 +148,9 @@ export default function QueuePanel({
             className="shrink-0 relative overflow-hidden flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-aura-pink/14 via-aura-purple/10 to-white/4 border border-aura-pink/25 shadow-[0_4px_20px_rgba(245,44,155,0.08)]"
           >
             <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 bg-white/5 border border-white/10 flex items-center justify-center">
-              {nowPlaying.thumbnail ? (
+              {getSafeThumbnailUrl(nowPlaying.thumbnail) ? (
                 <img
-                  src={nowPlaying.thumbnail}
+                  src={getSafeThumbnailUrl(nowPlaying.thumbnail)}
                   alt={nowPlaying.title}
                   className="w-full h-full object-cover"
                 />

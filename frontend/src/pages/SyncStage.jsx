@@ -9,8 +9,11 @@ import MobileTabBar from "../components/common/MobileTabBar";
 import StageHeader from "../components/stage/StageHeader";
 import StageBody from "../components/stage/StageBody";
 
+const ROOM_CODE_RE = /^\d{6}$/;
+
 export default function SyncStage() {
   const { code } = useParams();
+  const isValidCode = typeof code === "string" && ROOM_CODE_RE.test(code);
   const navigate = useNavigate();
   const { token, user, socket, refreshAccessToken } = useAuth();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -33,7 +36,7 @@ export default function SyncStage() {
     socket,
     code,
     userId: user?.id,
-    enabled: loaded,
+    enabled: loaded && isValidCode,
     setState,
     setListenerCount,
     onAuthError: refreshAccessToken,
@@ -57,8 +60,8 @@ export default function SyncStage() {
   };
 
   const handleAddToQueue = (track) => {
-    if (!isHost) return;
-    request(`/rooms/${code}/queue`, {
+    if (!isHost || !isValidCode) return;
+    request(`/rooms/${encodeURIComponent(code)}/queue`, {
       method: "POST",
       body: track,
       token,
@@ -80,8 +83,8 @@ export default function SyncStage() {
   };
 
   const handleNext = () => {
-    if (!isHost) return;
-    request(`/rooms/${code}/next`, {
+    if (!isHost || !isValidCode) return;
+    request(`/rooms/${encodeURIComponent(code)}/next`, {
       method: "POST",
       token,
     })
@@ -101,7 +104,7 @@ export default function SyncStage() {
       .catch((err) => console.error(err));
   };
 
-  const roomError = pollError || socketError;
+  const roomError = !isValidCode ? "Invalid room code." : (pollError || socketError);
   if (roomError) {
     return (
       <div className="min-h-screen bg-[#070812] text-white flex items-center justify-center p-6">

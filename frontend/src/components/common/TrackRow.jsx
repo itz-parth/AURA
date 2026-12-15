@@ -1,9 +1,11 @@
 import { Music, Plus } from "lucide-react";
+import { getSafeThumbnailUrl } from "../../utils/youtube";
 
 export default function TrackRow({ track, index, onSelect }) {
   const isFirst = index === 0;
-  const thumb = track.thumbnail ? (
-    <img src={track.thumbnail} alt={track.title} className="w-full h-full object-cover" />
+  const safeThumbnail = getSafeThumbnailUrl(track.thumbnail);
+  const thumb = safeThumbnail ? (
+    <img src={safeThumbnail} alt={track.title} className="w-full h-full object-cover" />
   ) : (
     <Music className="w-4 h-4 text-white/40 mx-auto mt-0.5" />
   );
