@@ -14,6 +14,7 @@ export default function QueuePanel({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const searchInputRef = useRef(null);
@@ -30,15 +31,33 @@ export default function QueuePanel({
     if (!trimmed) return;
     setLoading(true);
     setHasSearched(true);
+    setError(null);
     try {
       const res = await request(
         `/music/search?q=${encodeURIComponent(trimmed)}`
       );
+      if (!res.ok) {
+        let detail = null;
+        try {
+          const body = await res.json();
+          detail = body?.detail;
+        } catch {
+          // ignore non-JSON error body
+        }
+        setResults([]);
+        setError(
+          typeof detail === "string" && detail.trim()
+            ? detail
+            : "Couldn't find that track"
+        );
+        return;
+      }
       const data = await res.json();
       setResults(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
       setResults([]);
+      setError("Couldn't find that track");
     } finally {
       setLoading(false);
     }
@@ -49,6 +68,7 @@ export default function QueuePanel({
       if (prev) {
         setQuery("");
         setResults([]);
+        setError(null);
         setHasSearched(false);
       }
       return !prev;
@@ -60,6 +80,7 @@ export default function QueuePanel({
     onAddToQueue(track);
     setResults([]);
     setQuery("");
+    setError(null);
     setHasSearched(false);
     setShowSearch(false);
   }
@@ -173,13 +194,14 @@ export default function QueuePanel({
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  setError(null);
                   if (hasSearched) setHasSearched(false);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") searchMusic();
                   if (e.key === "Escape") toggleSearch();
                 }}
-                placeholder="Search songs or artists…"
+                placeholder="Search songs or paste a YouTube link…"
                 className="w-full bg-white/5 border border-white/12 rounded-xl pl-8.5 pr-20 py-2 text-white placeholder:text-white/35 text-xs focus:outline-none focus:border-aura-pink/60 focus:ring-2 focus:ring-aura-pink/25 transition-all"
               />
               <button
@@ -232,23 +254,35 @@ export default function QueuePanel({
                 </>
               )}
 
-              {!loading && hasSearched && results.length === 0 && (
+              {!loading && error && (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <X className="w-5 h-5 text-aura-pink/50 mb-2" />
+                  <p className="text-xs font-medium text-white/60">
+                    {error}
+                  </p>
+                  <p className="text-[11px] text-white/35 mt-0.5">
+                    Check the link or try another search
+                  </p>
+                </div>
+              )}
+
+              {!loading && hasSearched && !error && results.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
                   <Search className="w-5 h-5 text-white/20 mb-2" />
                   <p className="text-xs font-medium text-white/60">
                     No matching tracks
                   </p>
                   <p className="text-[11px] text-white/35 mt-0.5">
-                    Try another title or artist
+                    Try another title, artist, or link
                   </p>
                 </div>
               )}
 
-              {!loading && !hasSearched && results.length === 0 && (
+              {!loading && !error && !hasSearched && results.length === 0 && (
                 <div className="flex flex-col items-center justify-center py-8 text-center">
                   <Sparkles className="w-5 h-5 text-aura-pink/40 mb-2" />
                   <p className="text-[11px] text-white/45">
-                    Search YouTube tracks to queue next
+                    Search songs or paste a YouTube link to queue next
                   </p>
                 </div>
               )}
