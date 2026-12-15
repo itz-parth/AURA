@@ -9,7 +9,11 @@ export function initSocket(token) {
     return socket;
   }
 
-  socket = io(import.meta.env.VITE_SOCKET_URL || "http://localhost:8000", {
+  const defaultSocketUrl = import.meta.env.PROD
+    ? "https://aura-n3yr.onrender.com"
+    : "http://localhost:8000";
+
+  socket = io(import.meta.env.VITE_SOCKET_URL || defaultSocketUrl, {
     autoConnect: false,
     transports: ["websocket", "polling"],
     auth: { token },
