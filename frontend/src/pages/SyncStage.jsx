@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { Loader2, AlertCircle, ArrowLeft } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { getSocket } from "../socket";
 import { request } from "../services/api";
 import { useRoomPolling } from "../hooks/useRoomPolling";
 import { useStageSocket } from "../hooks/useStageSocket";
@@ -12,7 +12,7 @@ import StageBody from "../components/stage/StageBody";
 export default function SyncStage() {
   const { code } = useParams();
   const navigate = useNavigate();
-  const { token, user } = useAuth();
+  const { token, user, socket, refreshAccessToken } = useAuth();
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [listenerCount, setListenerCount] = useState(1);
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth < 1024);
@@ -24,17 +24,19 @@ export default function SyncStage() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const { state, setState, loaded, isHost } = useRoomPolling({
+  const { state, setState, loaded, isHost, error: pollError } = useRoomPolling({
     code,
     token,
     userId: user?.id,
   });
-  const { connected } = useStageSocket({
-    socket: getSocket(),
+  const { connected, socketError } = useStageSocket({
+    socket,
     code,
     userId: user?.id,
+    enabled: loaded,
     setState,
     setListenerCount,
+    onAuthError: refreshAccessToken,
   });
 
   const handleYouTubeReady = (player) => {
@@ -48,7 +50,6 @@ export default function SyncStage() {
 
   const handleLeave = () => {
     if (showLeaveConfirm) {
-      getSocket()?.disconnect();
       navigate("/nexus");
     } else {
       setShowLeaveConfirm(true);
@@ -67,7 +68,7 @@ export default function SyncStage() {
         return res.json();
       })
       .then((data) => {
-        getSocket()?.emit("sync_queue", {
+        socket?.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
@@ -89,7 +90,7 @@ export default function SyncStage() {
         return res.json();
       })
       .then((data) => {
-        getSocket()?.emit("sync_queue", {
+        socket?.emit("sync_queue", {
           code,
           user_id: user?.id,
           queue: data.queue || [],
@@ -100,7 +101,41 @@ export default function SyncStage() {
       .catch((err) => console.error(err));
   };
 
-  if (!loaded) return null;
+  const roomError = pollError || socketError;
+  if (roomError) {
+    return (
+      <div className="min-h-screen bg-[#070812] text-white flex items-center justify-center p-6">
+        <div className="max-w-sm w-full rounded-2xl bg-[#0e1022]/90 border border-white/10 p-6 text-center space-y-4 shadow-xl">
+          <div className="w-11 h-11 rounded-2xl bg-red-500/15 border border-red-400/25 flex items-center justify-center text-red-400 mx-auto">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-white">Unable to join room</h2>
+            <p className="text-xs text-white/60">{roomError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/nexus")}
+            className="btn-gradient w-full h-10 rounded-xl text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Nexus
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!loaded) {
+    return (
+      <div className="min-h-screen bg-[#070812] text-white flex items-center justify-center p-6">
+        <div className="flex items-center gap-2.5 text-sm text-white/60">
+          <Loader2 className="w-4 h-4 animate-spin text-aura-pink" />
+          <span>Tuning into room #{code}...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -131,7 +166,7 @@ export default function SyncStage() {
             code={code}
             isHost={isHost}
             user={user}
-            socket={getSocket()}
+            socket={socket}
             state={state}
             listenerCount={listenerCount}
             onListenerChange={setListenerCount}
@@ -146,7 +181,7 @@ export default function SyncStage() {
             isHost={isHost}
             state={state}
             user={user}
-            socket={getSocket()}
+            socket={socket}
             userId={user?.id}
             listenerCount={listenerCount}
             onListenerChange={setListenerCount}

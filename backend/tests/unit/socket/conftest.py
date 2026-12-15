@@ -10,10 +10,12 @@ def reset_socket_state():
     events.SID_ROOMS.clear()
     events.ROOM_SIDS.clear()
     events.SID_USER.clear()
+    events.SID_USERNAME.clear()
     yield
     events.SID_ROOMS.clear()
     events.ROOM_SIDS.clear()
     events.SID_USER.clear()
+    events.SID_USERNAME.clear()
 
 
 @pytest.fixture

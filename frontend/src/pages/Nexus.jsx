@@ -38,7 +38,7 @@ const PULSE = [
 
 export default function Nexus() {
   const navigate = useNavigate();
-  const { token, user, logout } = useAuth();
+  const { token, user, refreshAccessToken, logout } = useAuth();
 
   const [mode, setMode] = useState("create");
   const [roomName, setRoomName] = useState("");
@@ -63,11 +63,21 @@ export default function Nexus() {
       }
       setLoading(true);
       try {
-        const res = await request("/rooms/", {
+        let res = await request("/rooms/", {
           method: "POST",
           body: { name: roomName.trim() },
           token,
         });
+        if (res.status === 401) {
+          const nextToken = await refreshAccessToken();
+          if (nextToken) {
+            res = await request("/rooms/", {
+              method: "POST",
+              body: { name: roomName.trim() },
+              token: nextToken,
+            });
+          }
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Failed to create room");
         navigate(`/stage/${data.code}`);
@@ -84,10 +94,22 @@ export default function Nexus() {
       setLoading(true);
       try {
         const res = await request(`/rooms/${roomCode}`, { token });
-        if (!res.ok) throw new Error("Room not found");
+        if (!res.ok) {
+          if (res.status === 404) {
+            throw new Error("Room not found");
+          }
+          let detail = "Unable to join room right now. Please try again.";
+          try {
+            const data = await res.json();
+            if (data?.detail) detail = data.detail;
+          } catch {
+            // Keep default message when response body is not JSON
+          }
+          throw new Error(detail);
+        }
         navigate(`/stage/${roomCode}`);
       } catch (err) {
-        setError(err.message || "Room not found");
+        setError(err.message || "Unable to join room");
       } finally {
         setLoading(false);
       }

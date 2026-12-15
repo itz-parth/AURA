@@ -1,5 +1,6 @@
 import logging
 import time
+import uuid
 import socketio
 from socketio.exceptions import ConnectionRefusedError
 from app.store import (
@@ -23,11 +24,27 @@ sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=CORS_ORIGINS)
 SID_ROOMS: dict[str, str] = {}
 ROOM_SIDS: dict[str, set[str]] = {}
 SID_USER: dict[str, str] = {}
+SID_USERNAME: dict[str, str] = {}
 
 
 async def _emit_listener_count(code: str) -> None:
     count = len(ROOM_SIDS.get(code, ()))
     await sio.emit("listener_count", {"count": count}, room=code)
+
+
+async def _remove_sid_from_room(sid: str, *, leave_sio: bool = True) -> str | None:
+    code = SID_ROOMS.pop(sid, None)
+    if not code:
+        return None
+    if leave_sio:
+        await sio.leave_room(sid, code)
+    sids = ROOM_SIDS.get(code)
+    if sids is not None:
+        sids.discard(sid)
+        if not sids:
+            ROOM_SIDS.pop(code, None)
+    await _emit_listener_count(code)
+    return code
 
 
 async def _get_host_room(sid: str) -> dict | None:
@@ -80,24 +97,46 @@ async def connect(sid, environ, auth=None):
 
     user_id = str(user.id)
     SID_USER[sid] = user_id
+    SID_USERNAME[sid] = user.username
     logger.info(f"Socket authenticated: {sid} (user: {user_id})")
 
 
 @sio.event
 async def disconnect(sid):
-    code = SID_ROOMS.pop(sid, None)
-    if code and code in ROOM_SIDS:
-        ROOM_SIDS[code].discard(sid)
-        if not ROOM_SIDS[code]:
-            ROOM_SIDS.pop(code, None)
-        await _emit_listener_count(code)
+    await _remove_sid_from_room(sid, leave_sio=False)
     SID_USER.pop(sid, None)
+    SID_USERNAME.pop(sid, None)
     logger.info(f"Socket disconnected: {sid}")
 
 
 @sio.event
+async def leave_room(sid, data=None):
+    await _remove_sid_from_room(sid, leave_sio=True)
+
+
+async def _lookup_username(sid: str, user_id: str) -> str:
+    cached = SID_USERNAME.get(sid)
+    if cached:
+        return cached
+    try:
+        parsed_id = uuid.UUID(user_id)
+    except ValueError:
+        return "Someone"
+    try:
+        async with async_session() as session:
+            result = await session.execute(select(User).where(User.id == parsed_id))
+            user = result.scalar_one_or_none()
+            if user:
+                SID_USERNAME[sid] = user.username
+                return user.username
+    except SQLAlchemyError as e:
+        logger.warning(f"Failed to look up username for {user_id}: {e}")
+    return "Someone"
+
+
+@sio.event
 async def join_room(sid, data):
-    code = data.get("code")
+    code = data.get("code") if isinstance(data, dict) else None
     if not code:
         return
 
@@ -106,41 +145,35 @@ async def join_room(sid, data):
         await sio.emit("error", {"message": "Not authenticated"}, room=sid)
         return
 
-    prev_code = SID_ROOMS.get(sid)
-    if prev_code and prev_code != code:
-        await sio.leave_room(sid, prev_code)
-        ROOM_SIDS.get(prev_code, set()).discard(sid)
-        await _emit_listener_count(prev_code)
-
-    await sio.enter_room(sid, code)
-    SID_ROOMS[sid] = code
-    ROOM_SIDS.setdefault(code, set()).add(sid)
-
     room = await _get_room(code)
-    if room is not None:
-        room["last_accessed"] = time.time()
-        await _save_room(code, room)
+    if room is None:
+        await sio.emit("error", {"message": "Room not found"}, room=sid)
+        return
 
-    # Look up username for the joined system message
-    username = "Someone"
-    try:
-        async with async_session() as session:
-            result = await session.execute(select(User).where(User.id == user_id))
-            user = result.scalar_one_or_none()
-            if user:
-                username = user.username
-    except Exception:
-        pass
+    prev_code = SID_ROOMS.get(sid)
+    already_in_room = prev_code == code
+    if prev_code and not already_in_room:
+        await _remove_sid_from_room(sid, leave_sio=True)
 
-    await sio.emit(
-        "joined",
-        {"code": code, "user_id": user_id, "username": username},
-        room=code,
-    )
-    await _emit_listener_count(code)
+    if not already_in_room:
+        await sio.enter_room(sid, code)
+        SID_ROOMS[sid] = code
+        ROOM_SIDS.setdefault(code, set()).add(sid)
+
+    room["last_accessed"] = time.time()
+    await _save_room(code, room)
+
+    if not already_in_room:
+        username = await _lookup_username(sid, user_id)
+        await sio.emit(
+            "joined",
+            {"code": code, "user_id": user_id, "username": username},
+            room=code,
+        )
+        await _emit_listener_count(code)
 
     # Send current playback state to the new joiner so they sync immediately
-    if room is not None and room.get("now_playing") is not None:
+    if room.get("now_playing") is not None:
         elapsed = elapsed_seconds(room)
         await sio.emit(
             "playback_synced",

@@ -5,16 +5,25 @@ export function useRoomPolling({ code, token, userId }) {
   const [state, setState] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [isHost, setIsHost] = useState(false);
+  const [error, setError] = useState(null);
   const intervalRef = useRef(null);
   const mountedRef = useRef(true);
   const firstPollDoneRef = useRef(false);
 
+  const stopPolling = () => {
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  };
+
   async function init() {
     try {
       const res = await request(`/rooms/${code}`, { token });
+      if (!res.ok) return;
       const data = await res.json();
       if (!mountedRef.current) return;
-      setIsHost(data.room.host_id === userId);
+      setIsHost(Boolean(userId && data.room?.host_id === userId));
     } catch (err) {
       console.error(err);
     }
@@ -26,10 +35,18 @@ export function useRoomPolling({ code, token, userId }) {
       const res = await request(`/rooms/${code}/state`, { token });
       if (!res.ok) {
         console.error(`Room state poll failed: ${res.status}`);
+        if (!mountedRef.current) return;
+        if (res.status === 404) {
+          setError("Room not found or has expired.");
+          stopPolling();
+        } else if (!firstPollDoneRef.current) {
+          setError("Unable to load room. Please try again.");
+        }
         return;
       }
       const data = await res.json();
       if (!mountedRef.current) return;
+      setError(null);
       setState(data);
       if (!firstPollDoneRef.current) {
         firstPollDoneRef.current = true;
@@ -37,12 +54,18 @@ export function useRoomPolling({ code, token, userId }) {
       }
     } catch (err) {
       console.error(err);
+      if (mountedRef.current && !firstPollDoneRef.current) {
+        setError("Unable to connect to the server. Please try again.");
+      }
     }
   }
 
   useEffect(() => {
     mountedRef.current = true;
     firstPollDoneRef.current = false;
+    setLoaded(false);
+    setError(null);
+    setIsHost(false);
 
     init();
     poll();
@@ -50,8 +73,7 @@ export function useRoomPolling({ code, token, userId }) {
 
     const onVisibilityChange = () => {
       if (document.hidden) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
+        stopPolling();
       } else {
         poll();
         intervalRef.current = setInterval(poll, 3000);
@@ -61,13 +83,10 @@ export function useRoomPolling({ code, token, userId }) {
 
     return () => {
       mountedRef.current = false;
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      stopPolling();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [code, token, userId]);
 
-  return { state, setState, loaded, isHost };
+  return { state, setState, loaded, isHost, error };
 }
