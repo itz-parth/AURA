@@ -19,6 +19,7 @@ AURA pairs a **Nexus** lobby for creating and joining 6-digit room frequencies w
 - [API Reference](#api-reference)
   - [REST Endpoints](#rest-endpoints)
   - [Socket.IO Events](#socketio-events)
+  - [Rate Limiting](#rate-limiting)
 - [Deployment](#deployment)
 - [Testing & Quality](#testing--quality)
 - [Project Structure](#project-structure)
@@ -32,6 +33,7 @@ AURA pairs a **Nexus** lobby for creating and joining 6-digit room frequencies w
 - **Host-Authoritative Playback Sync:** The room host controls play/pause, seeking, and queue progression via `react-youtube`; guests automatically mirror the host and sync to the current elapsed timestamp upon joining.
 - **Shared Queue & Music Search:** Search tracks via `/music/search` (powered by `ytmusicapi`) and queue them with automatic track progression.
 - **Real-Time Chat & Presence:** Live room chat and real-time `listener_count` updates over Socket.IO.
+- **Rate Limiting:** Per-IP limits on auth endpoints and per-socket limits on Socket.IO events (see [Rate Limiting](#rate-limiting)).
 - **Automatic Room Eviction:** Room state stored in Redis with automatic TTL-based expiration (5 minutes of inactivity).
 
 ---
@@ -124,10 +126,10 @@ The Vite development server will start at `http://localhost:5173` and connect to
 |----------|----------|---------|-------------|
 | `ENVIRONMENT` | No | `production` when `RENDER=true`, otherwise `development` | Set to `production` to enable fail-fast checks: strong `SECRET_KEY`, `COOKIE_SECURE=true`, and non-local `DATABASE_URL`/`REDIS_URL`. The app refuses to start if a production check fails |
 | `DATABASE_URL` | Yes | `postgresql+asyncpg://postgres:postgres@localhost:5432/aura` | Async PostgreSQL connection string. Percent-encoded passwords are supported, and TLS is enabled automatically for any non-local host |
-| `REDIS_URL` | No | `redis://localhost:6379/0` | Redis connection string for room state & pub/sub |
-| `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs — set a strong random value in production |
+| `REDIS_URL` | No | `redis://localhost:6379/0` | Redis connection string for room state & pub/sub. Production requires a non-local host with `rediss://` (TLS) |
+| `SECRET_KEY` | Yes | `change-me-in-production` | Secret key used to sign JWTs — outside development/test must be set to a random value of **at least 32 characters** |
 | `COOKIE_SECURE` | No | `false` | Set to `false` for local HTTP development (`SameSite=lax`); `true` enables `Secure` and `SameSite=none`. Required in production |
-| `CORS_ORIGINS` | No | `https://aura-opal-pi.vercel.app,http://localhost:5173` | Comma-separated list of origins allowed by both the REST API and Socket.IO |
+| `CORS_ORIGINS` | No | `https://aura-opal-pi.vercel.app,http://localhost:5173` in development; `https://aura-opal-pi.vercel.app` in production | Comma-separated list of origins allowed by both the REST API and Socket.IO |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -149,21 +151,54 @@ The Vite development server will start at `http://localhost:5173` and connect to
 | `POST` | `/auth/login` | Public | Authenticate user, return access token, and set `refresh_token` cookie |
 | `POST` | `/auth/refresh` | Cookie | Rotate refresh token and issue a new JWT access token |
 | `POST` | `/rooms/` | Bearer JWT | Create a new room with a 6-digit code |
-| `GET` | `/rooms/{code}` | Public | Fetch room metadata by code |
-| `GET` | `/rooms/{code}/state` | Public | Get `now_playing`, `elapsed_seconds`, `queue`, and `is_playing` |
+| `GET` | `/rooms/{code}` | Bearer JWT | Fetch room metadata by code |
+| `GET` | `/rooms/{code}/state` | Bearer JWT | Get `now_playing`, `elapsed_seconds`, `queue`, and `is_playing` |
 | `POST` | `/rooms/{code}/queue` | Bearer JWT (Host) | Append a track to the room queue |
 | `POST` | `/rooms/{code}/next` | Bearer JWT (Host) | Advance playback to the next queued track |
-| `GET` | `/music/search?q=...` | Public | Search YouTube Music songs via `ytmusicapi` |
+| `GET` | `/music/search?q=...` | Bearer JWT | Search YouTube Music songs via `ytmusicapi` |
+
+Interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are disabled when `IS_PRODUCTION` is true.
 
 ### Socket.IO Events
 
+All Socket.IO connections must authenticate with a valid JWT access token passed as `auth.token` (or `auth.access_token`); connections without one are refused.
+
 | Event | Direction | Guard | Behavior |
 |-------|-----------|-------|----------|
-| `join_room` | Client → Server | None | Joins room, tracks `sid`, broadcasts `joined` and `listener_count`, and emits `playback_synced` to the joiner |
-| `chat_message` | Client → Server → Room | None | Broadcasts chat payload to all other clients in the room |
+| `connect` | Client → Server | Valid JWT | Authenticates the socket against the `users` table and rejects missing/invalid tokens or inactive users |
+| `join_room` | Client → Server | Authenticated | Joins room, tracks `sid`, broadcasts `joined` and `listener_count`, and emits `playback_synced` to the joiner |
+| `leave_room` | Client → Server | Authenticated | Removes the socket from its current room and emits updated `listener_count` |
+| `chat_message` | Client → Server → Room | Authenticated & in room | Broadcasts chat payload (max 500 chars) to all other clients in the room |
 | `sync_playback` | Client → Server → Room | Host only | Updates `now_playing`, `is_playing`, and `start_time`; emits `playback_synced` |
 | `sync_queue` | Client → Server → Room | Host only | Updates `queue` and `now_playing`; emits `queue_synced` |
 | `disconnect` | Client → Server | None | Removes `sid` tracking and emits updated `listener_count` |
+
+### Rate Limiting
+
+Limits are enforced in-process (in-memory sliding windows) and reset on restart or redeploy; they are **not shared across multiple workers or instances**.
+
+**Auth endpoints (per client IP, rolling 60-second window):**
+
+| Endpoint | Limit |
+|----------|-------|
+| `POST /auth/register` | 20 requests / 60s |
+| `POST /auth/login` | 20 requests / 60s |
+| `POST /auth/refresh` | 30 requests / 60s |
+
+Exceeding a limit returns `429 Too many requests`.
+
+**Socket.IO events (per socket ID, rolling window):**
+
+| Event | Limit |
+|-------|-------|
+| `chat_message` | 10 / 5s |
+| `join_room` | 15 / 5s |
+| `leave_room` | 15 / 5s |
+| `sync_queue` | 20 / 5s |
+| `sync_playback` | 20 / 5s |
+| Any other event (default) | 20 / 5s |
+
+Room REST routes (`/rooms/...`) and `/music/search` do not currently have rate limiting.
 
 ---
 
@@ -223,15 +258,17 @@ Required environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string for the same database the app uses |
-| `REDIS_URL` | Redis connection string (e.g., `redis://:password@host:6379/0`) |
-| `SECRET_KEY` | JWT signing secret — generate a strong random value |
+| `DATABASE_URL` | PostgreSQL connection string for the same database the app uses (must not be localhost in production) |
+| `REDIS_URL` | Redis connection string (must use `rediss://` TLS and a non-local host in production, e.g., `rediss://default:password@host:6379/0`) |
+| `SECRET_KEY` | JWT signing secret — random value of at least 32 characters (e.g., `python -c "import secrets; print(secrets.token_urlsafe(48))"`) |
 | `COOKIE_SECURE` | `true` in production so the refresh cookie is sent over HTTPS |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend origins |
 
 `ENVIRONMENT` is inferred automatically on Render (`RENDER=true` → `production`). The app
 exits at startup with a clear error if a production safeguard fails — for example a default
-`SECRET_KEY`, `COOKIE_SECURE` not set to `true`, or a localhost database/Redis URL.
+or short (`<32` chars) `SECRET_KEY`, `COOKIE_SECURE` not set to `true`, a localhost
+database/Redis URL, or a `REDIS_URL` that does not use `rediss://`. Environment variable
+changes only take effect after a redeploy/restart.
 
 **Horizontal scaling is now supported**: room state lives in Redis, so multiple workers
 can run behind a load balancer. For Socket.IO multi-worker support, add the Redis
